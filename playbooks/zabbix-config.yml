@@ -91,7 +91,8 @@
         host_groups: ["{{ zabbix_host_group }}"]
         link_templates: [Linux by Zabbix agent, ICMP Ping]
         interfaces:
-          - {type: agent, main: 1, useip: 1, ip: "{{ hostvars['testserver1']['ansible_host'] }}", port: "10050"}
+          # ansible_host is the VM's DNS name on the internal network.
+          - {type: agent, main: 1, useip: 0, dns: "{{ hostvars['testserver1']['ansible_host'] }}", port: "10050"}
         # Default is 3m; a short value lets the agent-down scenario start fast.
         macros:
           - {macro: "{$AGENT.TIMEOUT}", value: "{{ zabbix_agent_timeout }}", description: fast demo detection}

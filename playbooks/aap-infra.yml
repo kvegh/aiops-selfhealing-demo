@@ -11,16 +11,17 @@
 #     -e autodeploy_secrets_dir=<absolute path of the AutoDeploy private checkout> \
 #     playbooks/aap-infra.yml
 #
-# Configuration: aap-infra/*.yml of the -secrets checkout (plain) and its
-# env_variables.yml (vault ID cac, the Basic-auth file). The AutoDeploy
-# private checkout is the shared storage of values several use cases need
-# (no copies here): from its inventory file the internal network with the
-# DHCP reservations of the VMs, the DNS zone and TTL, the public address and
-# the automation account with its keys; from its vault the SSH key, the
-# GoDaddy token and the Red Hat activation key. Then:
-#   1. hypervisor: the VMs zabbix (clean vendor appliance), tra and
-#      testserver1 (RHEL image: host name, automation account, no cloud-init),
-#      each with the MAC of its reservation, so its address is known;
+# Configuration: aap-infra/*.yml of the -secrets checkout (plain; the VMs
+# with their DHCP reservations) and its env_variables.yml (vault ID cac, the
+# Basic-auth file). The AutoDeploy private checkout is the shared storage of
+# values several use cases need (no copies here): from its inventory file the
+# internal network (address, DNS domain), the DNS zone and TTL, the public
+# address and the automation account with its keys; from its vault the SSH
+# key, the GoDaddy token and the Red Hat activation key. Then:
+#   1. hypervisor: each VM's DHCP reservation on the internal network (so the
+#      network's DNS answers <name>.<domain>), then the VMs zabbix (clean
+#      vendor appliance), tra and testserver1 (RHEL image: host name,
+#      automation account, no cloud-init), each with its reservation's MAC;
 #   2. RHEL VMs: Red Hat registration, root filesystem grown to the disk;
 #   3. public DNS: one A record per name (redhat, zabbix, ccng .vXY);
 #   4. hypervisor: website files (switched off), certificates (the Let's
@@ -93,7 +94,7 @@
         aiops_proxies: >-
           {{ aiops_proxies | default([]) + [item | combine({
              'fqdn': item.record ~ '.' ~ aiops_dns_zone,
-             'upstream': item.scheme ~ '://' ~ (aiops_net.reservations | selectattr('name', 'equalto', item.vm) | first).ip ~ ':' ~ item.port})] }}
+             'upstream': item.scheme ~ '://' ~ (aiops_infra_vms | selectattr('name', 'equalto', item.vm) | first).ip ~ ':' ~ item.port})] }}
       loop: "{{ aiops_infra_proxies }}"
       loop_control:
         label: "{{ item.record }}"
@@ -128,7 +129,7 @@
       ansible.builtin.add_host:
         name: "{{ item.name }}"
         groups: aiops_rhel
-        ansible_host: "{{ (aiops_net.reservations | selectattr('name', 'equalto', item.name) | first).ip }}"
+        ansible_host: "{{ item.ip }}"
         ansible_user: "{{ aiops_user }}"
         ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
@@ -144,8 +145,20 @@
     infra: "{{ hostvars['localhost'] }}"
     appliance: "{{ infra.zabbix_appliance_image }}"
     vm_disk: "{{ infra.aiops_infra_vm_dir }}/aiops-{{ item.name }}.qcow2"
-    vm_reservation: "{{ infra.aiops_net.reservations | selectattr('name', 'equalto', item.name) | first }}"
   tasks:
+    # community.libvirt.virt_net command=modify adds a DHCP host entry live
+    # and persistent (network update), matched by MAC: unchanged when name
+    # and address are equal, so a rerun reports ok. dnsmasq then answers
+    # <name>.<network domain> for the VM's lease.
+    - name: Add the VMs' DHCP reservations to the internal network
+      community.libvirt.virt_net:
+        name: "{{ infra.aiops_infra_network }}"
+        command: modify
+        xml: "<host mac='{{ item.mac }}' name='{{ item.name }}' ip='{{ item.ip }}'/>"
+      loop: "{{ infra.aiops_infra_vms }}"
+      loop_control:
+        label: "{{ item.name }}"
+
     - name: Download the Zabbix appliance
       ansible.builtin.get_url:
         url: "{{ appliance.url }}"
@@ -240,7 +253,7 @@
         networks:
           - network: "{{ infra.aiops_infra_network }}"
             mac:
-              address: "{{ vm_reservation.mac }}"
+              address: "{{ item.mac }}"
         autostart: true
       loop: "{{ infra.aiops_infra_vms }}"
       loop_control:
@@ -250,7 +263,7 @@
     # The Zabbix CaC job (after the AAP content) needs the API.
     - name: Wait for the Zabbix frontend
       ansible.builtin.wait_for:
-        host: "{{ vm_reservation.ip }}"
+        host: "{{ item.ip }}"
         port: 80
         timeout: "{{ infra.aiops_infra_wait_timeout }}"
       loop: "{{ infra.aiops_infra_vms | rejectattr('rhel') }}"
