@@ -1,5 +1,19 @@
 # Design decisions history
 
+## VM reservations from the AIOps infra config — 2026-12-03
+
+User decision (2026-12-03 CET): the AIOps VMs' DHCP reservations belong to
+this use case, not to AutoDeploy. `playbooks/aap-infra.yml` reads them from
+`aiops_infra_vms` (mac, ip) of the use case's aap-infra config and adds each
+as a DHCP host entry of the internal network before creating the VMs, with
+`community.libvirt.virt_net` `command: modify` (verified in 2.4.0: adds or
+updates a `<host>` entry matched by MAC, live and persistent, no change when
+name and address match; no raw `virsh net-update` needed). The entry's name
+lets the network's dnsmasq answer `<name>.<domain>`, so the AAP inventory
+hosts carry DNS names; `playbooks/zabbix-config.yml` registers testserver1's
+agent interface by DNS name (useip 0). zabbix-legacy keeps a DHCP address.
+Commit `90f8845`.
+
 ## Lean rewrite (2.0.0): old code archived — 2026-12-03
 
 User decisions (2026-12-03 CET, WF4 review, beads bead-wd-0gnz.45.15/.16):
