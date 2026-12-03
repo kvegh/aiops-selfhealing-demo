@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Lean rewrite (2.0.0): old code archived — 2026-12-03
+
+User decisions (2026-12-03 CET, WF4 review, beads bead-wd-0gnz.45.15/.16):
+review and rewrite the AIOps use case like the Windows use case (overview
+with necessity rating, row-by-row decisions, task-level analysis, lean
+rewrite, deploy to test AAP v34, functional test). The full decision list is
+recorded in the review notes (`aiops-analysis/10-decisions.md`, local) and
+summarized here as the rewrite lands. Main points: Zabbix from the clean
+vendor appliance 7.4.16 configured by CaC with community.zabbix (legacy
+production copy only as read reference, outgoing 443 blocked); website stays
+EDA-only on the hypervisor; Claude finds the fix itself (alarm context in the
+prompt); CloudCLI dropped, CCNG on TRA is the only watcher; native AAP
+credentials where available, custom types otherwise, one vault; content
+priority certified/validated > community > raw API. The encrypted `myvars`
+leaves the public repository with the rewrite; secret rotation follows later.
+
+This commit moves the 1.8.1 code into `archive/` unchanged (read-only
+reference).
+
 ## Retire only the owned TRA consumer through its normal target-local job — 2026-11-16
 
 Implementation `125abb313b56b120f1ba383a44cad0df1ab86ecd` (deployment1.8.0) adds a fixed-TRA subscription
