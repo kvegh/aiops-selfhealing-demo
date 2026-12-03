@@ -1,0 +1,7 @@
+# Managed by aiops-selfhealing-demo (playbooks/demo_website.yml)
+# Included by location /api/panic of {{ website_hostname }}: the GitLab
+# webhook of the job template "{{ website_fault_template }}" on {{ aap_host }}.
+proxy_set_header Host {{ aap_host }};
+proxy_set_header X-Gitlab-Token "{{ webhook_key }}";
+proxy_ssl_name {{ aap_host }};
+proxy_pass https://{{ aap_host }}/api/controller/v2/job_templates/{{ fault_template_id }}/gitlab/;

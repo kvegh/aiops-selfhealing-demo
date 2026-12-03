@@ -1,0 +1,34 @@
+---
+# Re-arm the Big Bad Button: the EDA action on the Zabbix recovery of "Demo
+# website content unavailable" (job template "AIOps - Arm Demo Button"), so each
+# outage is closed in monitoring before the audience can start the next one.
+#
+# Host variables (AAP inventory): website_hostname, website_root.
+
+- name: Arm the demo button
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Check that the website is healthy
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sS
+          - -o/dev/null
+          - -w%{http_code}
+          - --resolve
+          - "{{ website_hostname }}:443:127.0.0.1"
+          - https://{{ website_hostname }}/content.html
+      register: website_check
+      changed_when: false
+      failed_when: website_check.stdout != "200"
+
+    # A fresh nonce per round: AAP drops webhook deliveries with a body it
+    # has seen, and nginx caches the first press per body.
+    - name: Write a fresh nonce to the marker
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+        dest: "{{ website_root }}/.armed"
+        mode: "0644"
+        setype: httpd_sys_content_t

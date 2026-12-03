@@ -1,0 +1,180 @@
+---
+# TEMPORARY, for the lean rewrite only; delete this playbook (and its
+# zabbix_legacy_vm configuration) once the Zabbix CaC is written.
+#
+# Starts the legacy production copy of Zabbix as zabbix-legacy.internal, the
+# reference for writing the Zabbix CaC (read through its API or SSH). Run by
+# hand with the same arguments as aap-infra.yml:
+#
+#   ansible-playbook --inventory localhost, --vault-id cac@<password file> \
+#     -e usecase_secrets_dir=<-secrets checkout> \
+#     -e autodeploy_secrets_dir=<AutoDeploy private checkout> \
+#     playbooks/zabbix-legacy.yml
+#
+# The VM runs on the internal network only (no public name), with a libvirt
+# MAC and a DHCP address, without autostart. Its disk is an overlay on the
+# image AutoDeploy's image stage downloaded, which stays untouched. The copy
+# runs normally; a libvirt network filter on its NIC drops all its outgoing
+# TCP 443 from the first boot, so its copied actions and webhooks cannot reach
+# any AAP or other HTTPS endpoint (80 and mail ports deliberately open).
+#
+# Remove by hand: virsh destroy + virsh undefine --remove-all-storage of the
+# VM (deletes the overlay only), virsh nwfilter-undefine of the filter.
+
+- name: Build the hypervisor target from the -secrets checkout
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Load the infra configuration
+      ansible.builtin.include_vars:
+        dir: "{{ usecase_secrets_dir }}/aap-infra"
+        extensions: [yml]
+
+    - name: Load the AutoDeploy vault (SSH key)
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_vault }}"
+        name: autodeploy_vault
+      no_log: true
+
+    - name: Load the AutoDeploy inventory file
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_inventory.file }}"
+        name: autodeploy_inventory_file
+
+    - name: Create a temporary file for the SSH private key
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .key
+      register: legacy_ssh_key
+
+    - name: Write the SSH private key
+      ansible.builtin.copy:
+        content: "{{ autodeploy_vault.vaulted_controller_credentials_hactar_ng_ansible_ngng_ssh_key_data }}"
+        dest: "{{ legacy_ssh_key.path }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Add the hypervisor
+      ansible.builtin.add_host:
+        name: hypervisor
+        ansible_host: "{{ shared.net_internal.address }}"
+        ansible_port: "{{ shared.host_ssh_internal_port }}"
+        ansible_user: "{{ shared.host_automation_user }}"
+        ansible_ssh_private_key_file: "{{ legacy_ssh_key.path }}"
+        ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+      vars:
+        shared: >-
+          {{ (autodeploy_inventory_file.controller_inventories
+              | selectattr('name', 'equalto', aiops_infra_autodeploy_inventory.name) | first).variables }}
+
+- name: Start the legacy Zabbix copy
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    vm: "{{ hostvars['localhost'].zabbix_legacy_vm }}"
+    vm_definition: "/etc/libvirt/qemu/{{ vm.name }}.xml"
+    # IPv4 address (type 0) of the VM's DHCP lease, once read.
+    legacy_address: >-
+      {{ legacy_leases | dict2items | map(attribute='value') | selectattr('addrs', 'defined')
+         | map(attribute='addrs') | flatten | selectattr('type', 'equalto', 0)
+         | map(attribute='addr') | first | default('') }}
+  tasks:
+    - name: Read the legacy image
+      ansible.builtin.stat:
+        path: "{{ vm.image }}"
+      register: legacy_image
+
+    - name: Require the legacy image from AutoDeploy's image stage
+      ansible.builtin.assert:
+        that: legacy_image.stat.exists
+        fail_msg: "{{ vm.image }} is missing; run AutoDeploy's image download stage."
+
+    # No module manages libvirt network filters; virsh is the baseline.
+    - name: Read the HTTPS block filter
+      ansible.builtin.command:
+        argv: [virsh, nwfilter-dumpxml, "{{ vm.filter }}"]
+      register: legacy_filter
+      changed_when: false
+      failed_when: false
+
+    # direction out = traffic sent by the VM; the internal network is IPv4.
+    - name: Define the HTTPS block filter
+      ansible.builtin.command:
+        argv: [virsh, nwfilter-define, /dev/stdin]
+        stdin: |
+          <filter name='{{ vm.filter }}' chain='root'>
+            <rule action='drop' direction='out' priority='500'>
+              <tcp dstportstart='443'/>
+            </rule>
+          </filter>
+      when: legacy_filter.rc != 0
+      changed_when: true
+
+    # No module creates an overlay image.
+    - name: Create the overlay disk on the legacy image
+      ansible.builtin.command:
+        argv: [qemu-img, create, -f, qcow2, -F, qcow2, -b, "{{ vm.image }}", "{{ vm.disk }}"]
+        creates: "{{ vm.disk }}"
+
+    # The copy's NIC config is bound to its old MAC: DHCP on eth0 instead,
+    # and a fresh machine-id. No module edits a disk image offline.
+    - name: Prepare the overlay for its first boot
+      ansible.builtin.command:
+        argv:
+          - virt-customize
+          - --add
+          - "{{ vm.disk }}"
+          - --no-network
+          - --hostname
+          - "{{ vm.hostname }}"
+          - --truncate
+          - /etc/machine-id
+          - --delete
+          - /etc/udev/rules.d/70-persistent-net.rules
+          - --write
+          - "/etc/sysconfig/network-scripts/ifcfg-eth0:DEVICE=eth0\nTYPE=Ethernet\nBOOTPROTO=dhcp\nONBOOT=yes\nIPV6INIT=no\n"
+          - --selinux-relabel
+        creates: "{{ vm_definition }}"
+
+    - name: Create and start the legacy Zabbix VM with the filter on its NIC
+      community.libvirt.virt_install:
+        name: "{{ vm.name }}"
+        import: true
+        osinfo:
+          name: "{{ vm.osinfo }}"
+        vcpus: "{{ vm.vcpus }}"
+        memory: "{{ vm.memory_mib }}"
+        disks:
+          - path: "{{ vm.disk }}"
+            format: qcow2
+        networks:
+          - network: "{{ vm.network }}"
+            filterref:
+              filter: "{{ vm.filter }}"
+        autostart: false
+
+    - name: Wait for the DHCP lease of the legacy Zabbix VM
+      community.libvirt.virt:
+        name: "{{ vm.name }}"
+        command: get_ifaddresses
+        flags: [lease]
+      register: legacy_leases
+      until: legacy_address | length > 0
+      retries: 60
+      delay: 10
+
+    - name: Show the address of the legacy Zabbix VM
+      ansible.builtin.debug:
+        msg: "{{ vm.hostname }}: {{ legacy_address }}"
+
+- name: Remove the temporary SSH private key
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ legacy_ssh_key.path }}"
+        state: absent

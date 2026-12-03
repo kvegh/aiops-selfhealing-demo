@@ -1,0 +1,117 @@
+---
+# Switch the Big Bad Button demo website on before a session and off
+# afterwards. Two job templates over this playbook, each pinning the state:
+#
+#   demo_website_state=enabled    "AIOps - Enable Demo Website": button page,
+#                                 button webhook target, armed
+#   demo_website_state=disabled   "AIOps - Disable Demo Website": placeholder
+#
+# Runs on the hypervisor, where nginx serves the site from website_root (the
+# vhost, certificate and DNS name come from playbooks/aap-infra.yml). Both
+# states keep content.html in place, so the Zabbix content check stays green
+# and needs no switching; only the index differs. A fault left over from the
+# session (content.html moved aside) is cleared by rendering the page again.
+#
+# Enable also writes the target of /api/panic: the id and the GitLab webhook
+# key of the fault job template, read live from AAP. Both exist only after
+# the AAP content is applied, and a rebuilt AAP generates a new key, so no
+# copy is kept anywhere. Needs the Red Hat Ansible Automation Platform
+# credential (CONTROLLER_HOST and login for ansible.controller).
+#
+# Host variables (AAP inventory): website_hostname, website_root.
+
+- name: Switch the demo website on or off
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    website_marker: "{{ website_root }}/.armed"
+    # Included by the vhost of playbooks/aap-infra.yml (same path).
+    website_panic_include: "/etc/nginx/aiops/{{ website_hostname }}-panic.conf"
+    website_fault_template: AIOps - Simulate Website Outage
+  handlers:
+    # Handlers run in the order listed: the test first; if it fails, no reload.
+    - name: Check the nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+  tasks:
+    # No default on purpose: the job template pins the state.
+    - name: Require an explicit state
+      ansible.builtin.assert:
+        that: demo_website_state | default('') in ['enabled', 'disabled']
+        fail_msg: demo_website_state must be 'enabled' or 'disabled' (set by the job template).
+
+    - name: Disarm the button during the change
+      ansible.builtin.file:
+        path: "{{ website_marker }}"
+        state: absent
+
+    - name: Render the pages
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../web/{{ item.src }}"
+        dest: "{{ website_root }}/{{ item.dest }}"
+        mode: "0644"
+        setype: httpd_sys_content_t
+      loop:
+        - {src: content.html.j2, dest: content.html}
+        - {src: "{{ 'index.html.j2' if demo_website_state == 'enabled' else 'disabled.html.j2' }}", dest: index.html}
+
+    - name: Remove a fault leftover
+      ansible.builtin.file:
+        path: "{{ website_root }}/content.html.disabled"
+        state: absent
+
+    - name: Point the button at the fault job template's webhook
+      ansible.builtin.template:
+        src: website-panic-target.conf.j2
+        dest: "{{ website_panic_include }}"
+        mode: "0600"
+      vars:
+        fault_template_id: >-
+          {{ (query('ansible.controller.controller_api', 'job_templates',
+              query_params={'name': website_fault_template}, expect_one=true) | first).id }}
+        webhook_key: >-
+          {{ (query('ansible.controller.controller_api',
+              'job_templates/' ~ fault_template_id ~ '/webhook_key/') | first).webhook_key }}
+        aap_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | urlsplit('hostname') }}"
+      when: demo_website_state == 'enabled'
+      notify: [Check the nginx configuration, Reload nginx]
+      no_log: true
+
+    - name: Apply the nginx change before the checks
+      ansible.builtin.meta: flush_handlers
+
+    # Resolved to the loopback: right SNI and real certificate check, without
+    # the hairpin through the public address.
+    - name: Check that the page is served
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sS
+          - -o/dev/null
+          - -w%{http_code}
+          - --resolve
+          - "{{ website_hostname }}:443:127.0.0.1"
+          - https://{{ website_hostname }}/{{ 'content.html' if demo_website_state == 'enabled' else 'index.html' }}
+      register: website_check
+      changed_when: false
+      failed_when: website_check.stdout != "200"
+      retries: 3
+      delay: 2
+      until: website_check is succeeded
+
+    # A fresh nonce per round: AAP drops webhook deliveries with a body it
+    # has seen, and nginx caches the first press per body.
+    - name: Arm the button
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+        dest: "{{ website_marker }}"
+        mode: "0644"
+        setype: httpd_sys_content_t
+      when: demo_website_state == 'enabled'

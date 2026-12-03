@@ -1,0 +1,477 @@
+---
+# Infra of the AIOps self-healing use case: everything outside AAP.
+#
+# Run once per target AAP by the AutoDeploy use case deployer (infra node), as
+# a nested ansible-playbook inside the deployer's execution environment, with
+# localhost as the only inventory:
+#
+#   ansible-playbook --inventory localhost, --vault-id cac@<password file> \
+#     -e usecase_target_aap=<AAP VM name, for example aap27-v34> \
+#     -e usecase_secrets_dir=<absolute path of the -secrets checkout> \
+#     -e autodeploy_secrets_dir=<absolute path of the AutoDeploy private checkout> \
+#     playbooks/aap-infra.yml
+#
+# Configuration: aap-infra/*.yml of the -secrets checkout (plain) and its
+# env_variables.yml (vault ID cac, the Basic-auth file). The AutoDeploy
+# private checkout is the shared storage of values several use cases need
+# (no copies here): from its inventory file the internal network with the
+# DHCP reservations of the VMs, the DNS zone and TTL, the public address and
+# the automation account with its keys; from its vault the SSH key, the
+# GoDaddy token and the Red Hat activation key. Then:
+#   1. hypervisor: the VMs zabbix (clean vendor appliance), tra and
+#      testserver1 (RHEL image: host name, automation account, no cloud-init),
+#      each with the MAC of its reservation, so its address is known;
+#   2. RHEL VMs: Red Hat registration, root filesystem grown to the disk;
+#   3. public DNS: one A record per name (redhat, zabbix, ccng .vXY);
+#   4. hypervisor: website files (switched off), certificates (the Let's
+#      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
+#   5. localhost: the website answers 200, the proxied frontends 401.
+#
+# Rerunnable: a defined VM is left as it is, an existing certificate is kept,
+# the website pages are not overwritten (the lifecycle jobs own them).
+# The VMs are removed by playbooks/destroy.yml (job template), not here.
+#
+# Needs in the execution environment: community.libvirt (VM creation),
+# redhat.rhel_system_roles (rhc), community.general (filesystem), an SSH
+# client.
+
+- name: Build the targets from the -secrets checkout
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Require the AutoDeploy private checkout from the deployer
+      ansible.builtin.assert:
+        that: autodeploy_secrets_dir is defined and autodeploy_secrets_dir is directory
+        fail_msg: The deployer must pass autodeploy_secrets_dir (AutoDeploy v0.5.0 or later).
+
+    - name: Load the infra configuration
+      ansible.builtin.include_vars:
+        dir: "{{ usecase_secrets_dir }}/aap-infra"
+        extensions: [yml]
+
+    - name: Load the use case secrets
+      ansible.builtin.include_vars:
+        file: "{{ usecase_secrets_dir }}/env_variables.yml"
+      no_log: true
+
+    # Same vault password (vault ID cac). Under one name, so none of its
+    # values mixes with this use case's variables.
+    - name: Load the AutoDeploy vault (SSH key, GoDaddy token, activation key)
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_vault }}"
+        name: autodeploy_vault
+      no_log: true
+
+    # include_vars, not lookup + from_yaml: the file has !unsafe values, which
+    # only Ansible's own loader reads. Templating is lazy, so only the values
+    # picked below are evaluated, never the file's other templates.
+    - name: Load the AutoDeploy inventory file
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_inventory.file }}"
+        name: autodeploy_inventory_file
+
+    - name: Pick the shared values of the AutoDeploy inventory
+      ansible.builtin.set_fact:
+        aiops_net: "{{ shared.net_internal }}"
+        aiops_dns_zone: "{{ shared.dns_zone }}"
+        aiops_dns_ttl: "{{ shared.dns_ttl }}"
+        aiops_public_ipv4: "{{ shared.robot_expected_server_ip }}"
+        aiops_https_port: "{{ shared.host_web_edge_https_port }}"
+        aiops_ssh_port: "{{ shared.host_ssh_internal_port }}"
+        aiops_user: "{{ shared.host_automation_user }}"
+        aiops_user_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
+      vars:
+        shared: >-
+          {{ (autodeploy_inventory_file.controller_inventories
+              | selectattr('name', 'equalto', aiops_infra_autodeploy_inventory.name) | first).variables }}
+
+    # Every public name of this environment carries the version (vXY).
+    - name: Name the website and the proxied frontends
+      ansible.builtin.set_fact:
+        aiops_website_hostname: "{{ aiops_infra_website.record }}.{{ aiops_dns_zone }}"
+        aiops_proxies: >-
+          {{ aiops_proxies | default([]) + [item | combine({
+             'fqdn': item.record ~ '.' ~ aiops_dns_zone,
+             'upstream': item.scheme ~ '://' ~ (aiops_net.reservations | selectattr('name', 'equalto', item.vm) | first).ip ~ ':' ~ item.port})] }}
+      loop: "{{ aiops_infra_proxies }}"
+      loop_control:
+        label: "{{ item.record }}"
+
+    # SSH needs the private key as a file; it lives only in this run's
+    # temporary directory and the last play removes it.
+    - name: Create a temporary file for the SSH private key
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .key
+      register: aiops_infra_ssh_key
+
+    - name: Write the SSH private key
+      ansible.builtin.copy:
+        content: "{{ autodeploy_vault.vaulted_controller_credentials_hactar_ng_ansible_ngng_ssh_key_data }}"
+        dest: "{{ aiops_infra_ssh_key.path }}"
+        mode: "0600"
+      no_log: true
+
+    # The deployer's job runs on an AAP VM of the same internal network, so
+    # the hypervisor and the VMs are reached directly.
+    - name: Add the hypervisor
+      ansible.builtin.add_host:
+        name: hypervisor
+        ansible_host: "{{ aiops_net.address }}"
+        ansible_port: "{{ aiops_ssh_port }}"
+        ansible_user: "{{ aiops_user }}"
+        ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
+        ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+
+    - name: Add the RHEL VMs
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: aiops_rhel
+        ansible_host: "{{ (aiops_net.reservations | selectattr('name', 'equalto', item.name) | first).ip }}"
+        ansible_user: "{{ aiops_user }}"
+        ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
+        ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+      loop: "{{ aiops_infra_vms | selectattr('rhel') }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+- name: Create the VMs on the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+    appliance: "{{ infra.zabbix_appliance_image }}"
+    vm_disk: "{{ infra.aiops_infra_vm_dir }}/aiops-{{ item.name }}.qcow2"
+    vm_reservation: "{{ infra.aiops_net.reservations | selectattr('name', 'equalto', item.name) | first }}"
+  tasks:
+    - name: Download the Zabbix appliance
+      ansible.builtin.get_url:
+        url: "{{ appliance.url }}"
+        dest: "{{ infra.aiops_infra_image_dir }}/{{ appliance.url | basename }}"
+        checksum: "sha256:{{ appliance.sha256 }}"
+        mode: "0644"
+
+    - name: Unpack the Zabbix appliance image
+      ansible.builtin.unarchive:
+        src: "{{ infra.aiops_infra_image_dir }}/{{ appliance.url | basename }}"
+        dest: "{{ infra.aiops_infra_image_dir }}"
+        remote_src: true
+        creates: "{{ infra.aiops_infra_image_dir }}/{{ appliance.qcow2 }}"
+
+    - name: List the defined VMs
+      ansible.builtin.command:
+        argv: [virsh, list, --all, --name]
+      register: defined_vms
+      changed_when: false
+
+    # A defined VM is never touched. A disk left by an earlier failed run is
+    # copied again, so the VM only ever starts from a fresh copy.
+    - name: Copy the base images to the VM disks
+      ansible.builtin.copy:
+        src: "{{ item.image }}"
+        dest: "{{ vm_disk }}"
+        remote_src: true
+        mode: "0600"
+      loop: "{{ infra.aiops_infra_vms }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name not in defined_vms.stdout_lines
+
+    # No module resizes a disk image file.
+    - name: Grow the VM disks to their configured size
+      ansible.builtin.command:
+        argv: [qemu-img, resize, "{{ vm_disk }}", "{{ item.disk_size }}"]
+      loop: "{{ infra.aiops_infra_vms | selectattr('disk_size', 'defined') }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name not in defined_vms.stdout_lines
+      changed_when: true
+
+    # No module edits a disk image offline; virt-customize is libguestfs'
+    # tool. Same first-boot preparation as AutoDeploy's AAP VM: login by key
+    # with sudo, unique machine-id, no registration from the image. The
+    # sudoers rule is built here: the AutoDeploy one is a template for its own
+    # runs. cloud-init has no data source here and only delays the boot.
+    - name: Prepare the RHEL VM disks for their first boot
+      ansible.builtin.command:
+        argv:
+          - virt-customize
+          - --add
+          - "{{ vm_disk }}"
+          - --no-network
+          - --hostname
+          - "{{ item.name }}.{{ infra.aiops_net.domain }}"
+          - --run-command
+          - "id {{ infra.aiops_user }} || useradd {{ infra.aiops_user }}"
+          - --ssh-inject
+          - "{{ infra.aiops_user }}:string:{{ infra.aiops_user_keys | join('\n') }}"
+          - --write
+          - "/etc/sudoers.d/{{ infra.aiops_user }}:{{ infra.aiops_user }} ALL=(ALL) NOPASSWD: ALL\n"
+          - --chmod
+          - "0440:/etc/sudoers.d/{{ infra.aiops_user }}"
+          - --truncate
+          - /etc/machine-id
+          - --run-command
+          - subscription-manager clean
+          - --uninstall
+          - cloud-init
+          - --selinux-relabel
+      loop: "{{ infra.aiops_infra_vms | selectattr('rhel') }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name not in defined_vms.stdout_lines
+      changed_when: true
+
+    # The appliance is used as the vendor ships it (DHCP on its first NIC);
+    # the Zabbix CaC job configures it through its API.
+    - name: Create and start the VMs
+      community.libvirt.virt_install:
+        name: "{{ item.name }}"
+        import: true
+        osinfo:
+          name: "{{ item.osinfo }}"
+        vcpus: "{{ item.vcpus }}"
+        memory: "{{ item.memory_mib }}"
+        disks:
+          - path: "{{ vm_disk }}"
+            format: qcow2
+        networks:
+          - network: "{{ infra.aiops_infra_network }}"
+            mac:
+              address: "{{ vm_reservation.mac }}"
+        autostart: true
+      loop: "{{ infra.aiops_infra_vms }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: item.name not in defined_vms.stdout_lines
+
+    # The Zabbix CaC job (after the AAP content) needs the API.
+    - name: Wait for the Zabbix frontend
+      ansible.builtin.wait_for:
+        host: "{{ vm_reservation.ip }}"
+        port: 80
+        timeout: "{{ infra.aiops_infra_wait_timeout }}"
+      loop: "{{ infra.aiops_infra_vms | rejectattr('rhel') }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+- name: Prepare the RHEL VMs
+  hosts: aiops_rhel
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ hostvars['localhost'].aiops_infra_wait_timeout }}"
+
+    # dnf content for the TRA tools and the Zabbix agent; destroy.yml
+    # unregisters again.
+    - name: Register with Red Hat
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.rhc
+      vars:
+        rhc_organization: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_ngng_org_id }}"
+        rhc_auth:
+          activation_keys:
+            keys:
+              - "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_ngng_activation_key }}"
+      no_log: true
+
+    # No module grows a partition. growpart answers NOCHANGE with rc 1 when
+    # the partition already fills the disk.
+    - name: Grow the root partition to the end of the disk
+      ansible.builtin.command:
+        argv: [growpart, "{{ root.disk }}", "{{ root.partition }}"]
+      vars:
+        root: "{{ hostvars['localhost'].aiops_infra_rhel_root }}"
+      register: aiops_growpart
+      changed_when: aiops_growpart.rc == 0
+      failed_when: aiops_growpart.rc != 0 and 'NOCHANGE' not in aiops_growpart.stdout
+
+    # No certified module grows a filesystem (the storage role does not
+    # resize partitions); community.general does.
+    - name: Grow the root XFS filesystem to the partition
+      community.general.filesystem:
+        dev: "{{ root.disk }}{{ root.partition }}"
+        fstype: xfs
+        resizefs: true
+      vars:
+        root: "{{ hostvars['localhost'].aiops_infra_rhel_root }}"
+
+# Lean AutoDeploy pattern (11-dns-record-publish.yml): GoDaddy v3 API with
+# ansible.builtin.uri (no maintained collection has a GoDaddy module), write
+# when different, wait for public DNS. Names are never deleted.
+- name: Publish the public DNS names
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    dns_api: "https://api.godaddy.com/v3/domains/zones/{{ aiops_dns_zone | urlencode }}/dns-records"
+    dns_token: "{{ autodeploy_vault.vaulted_controller_credentials_godaddy_dns_ngng_api_token }}"
+    dns_records: "{{ [aiops_infra_website.record] + aiops_infra_proxies | map(attribute='record') | list }}"
+  tasks:
+    - name: Read the existing A records
+      ansible.builtin.uri:
+        url: "{{ dns_api }}?type=A&name={{ item | urlencode }}"
+        headers:
+          Authorization: "Bearer {{ dns_token }}"
+        timeout: 30
+      loop: "{{ dns_records }}"
+      register: dns_existing
+      no_log: true
+
+    - name: Create or update the A records that differ
+      ansible.builtin.uri:
+        url: "{{ dns_api }}{{ '/' ~ (found[0].recordId | urlencode) if found | length > 0 else '' }}"
+        method: "{{ 'PUT' if found | length > 0 else 'POST' }}"
+        headers:
+          Authorization: "Bearer {{ dns_token }}"
+        body_format: json
+        body:
+          name: "{{ item.item }}"
+          type: A
+          data: "{{ aiops_public_ipv4 }}"
+          ttl: "{{ aiops_dns_ttl | int }}"
+        status_code: "{{ 200 if found | length > 0 else 201 }}"
+        timeout: 30
+      vars:
+        found: "{{ item.json['items'] }}"
+      loop: "{{ dns_existing.results }}"
+      when: >-
+        found | map(attribute='data') | list != [aiops_public_ipv4]
+        or found | map(attribute='ttl') | map('int') | list != [aiops_dns_ttl | int]
+      changed_when: true
+      no_log: true
+
+    # certbot and the checks need the public answer, not only the provider's.
+    - name: Wait until public DNS returns exactly the public address
+      ansible.builtin.uri:
+        url: "https://dns.google/resolve?name={{ (item ~ '.' ~ aiops_dns_zone) | urlencode }}&type=A"
+        timeout: 30
+      register: dns_public
+      until: >-
+        dns_public.json.Answer | default([]) | selectattr('type', 'equalto', 1)
+        | map(attribute='data') | list == [aiops_public_ipv4]
+      retries: 180
+      delay: 5
+      loop: "{{ dns_records }}"
+
+# AutoDeploy's web edge stage installed nginx and certbot; its catch-all
+# server answers every ACME HTTP-01 challenge on port 80, so certbot needs no
+# vhost of its own and every vhost here is HTTPS only.
+- name: Configure the web edge of this environment
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+    https_port: "{{ infra.aiops_https_port }}"
+    htpasswd_file: "{{ infra.aiops_infra_htpasswd_file }}"
+    website_hostname: "{{ infra.aiops_website_hostname }}"
+    website_root: "{{ infra.aiops_infra_website.root }}"
+    website_zone: "{{ website_hostname | replace('.', '_') }}"
+    website_panic_rate: "{{ infra.aiops_infra_website.panic_rate }}"
+    website_panic_burst: "{{ infra.aiops_infra_website.panic_burst }}"
+  handlers:
+    # Handlers run in the order listed: the test first; if it fails, no reload.
+    - name: Check the nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+  tasks:
+    # A wrong SELinux label serves 403, not the demo's 404.
+    - name: Create the website directory
+      ansible.builtin.file:
+        path: "{{ website_root }}"
+        state: directory
+        mode: "0755"
+        setype: httpd_sys_content_t
+
+    - name: Create the directory of the button's webhook include
+      ansible.builtin.file:
+        path: /etc/nginx/aiops
+        state: directory
+        mode: "0700"
+
+    # Switched off: the placeholder as index; content.html is in place, so
+    # the Zabbix content check stays green. Never overwritten here: the
+    # lifecycle jobs own the pages.
+    - name: Render the website pages
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../web/{{ item.src }}"
+        dest: "{{ website_root }}/{{ item.dest }}"
+        mode: "0644"
+        setype: httpd_sys_content_t
+        force: false
+      loop:
+        - {src: disabled.html.j2, dest: index.html}
+        - {src: content.html.j2, dest: content.html}
+
+    - name: Write the Basic-auth file of the proxied frontends
+      ansible.builtin.copy:
+        content: "{{ infra.vaulted_aiops_frontend_htpasswd }}\n"
+        dest: "{{ htpasswd_file }}"
+        owner: root
+        group: nginx
+        mode: "0640"
+      no_log: true
+
+    # certbot is the hypervisor's ACME client; no certified module drives it.
+    # Without --email/--agree-tos it uses the account AutoDeploy registered
+    # and fails if there is none, instead of accepting terms on its own.
+    - name: Obtain the Let's Encrypt certificates
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - certonly
+          - --webroot
+          - --webroot-path
+          - /var/lib/letsencrypt
+          - --domain
+          - "{{ item }}"
+          - --non-interactive
+        creates: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
+      loop: "{{ [website_hostname] + infra.aiops_proxies | map(attribute='fqdn') | list }}"
+
+    - name: Write the website vhost
+      ansible.builtin.template:
+        src: website-vhost.conf.j2
+        dest: "/etc/nginx/conf.d/{{ website_hostname }}.conf"
+        mode: "0644"
+      notify: [Check the nginx configuration, Reload nginx]
+
+    - name: Write the vhosts of the proxied frontends
+      ansible.builtin.template:
+        src: proxy-vhost.conf.j2
+        dest: "/etc/nginx/conf.d/{{ item.fqdn }}.conf"
+        mode: "0644"
+      loop: "{{ infra.aiops_proxies }}"
+      loop_control:
+        label: "{{ item.fqdn }}"
+      notify: [Check the nginx configuration, Reload nginx]
+
+- name: Check the public names and clean up
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    # 401 proves DNS, certificate, vhost and Basic auth, also before the
+    # application behind it runs.
+    - name: Check the website (200) and the proxied frontends (401)
+      ansible.builtin.uri:
+        url: "https://{{ item }}/"
+        status_code: "{{ 200 if item == aiops_website_hostname else 401 }}"
+        timeout: 30
+      loop: "{{ [aiops_website_hostname] + aiops_proxies | map(attribute='fqdn') | list }}"
+
+    - name: Remove the SSH private key file
+      ansible.builtin.file:
+        path: "{{ aiops_infra_ssh_key.path }}"
+        state: absent

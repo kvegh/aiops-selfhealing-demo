@@ -1,0 +1,76 @@
+# Managed by aiops-selfhealing-demo (playbooks/aap-infra.yml)
+#
+# Big Bad Button demo site {{ website_hostname }}: static pages from
+# {{ website_root }}. The page polls /armed (the arming marker with its nonce)
+# and posts the nonce to /api/panic. The first press of a round reaches the
+# fault job template's GitLab webhook; repeats get the cached answer (the page
+# then says "Someone beat you to it"). Without the marker /api/panic answers
+# 423, so a faulted site cannot be broken again before EDA re-arms it.
+# The webhook target (job template id and key) exists only after the AAP
+# content is applied, so the job "AIOps - Enable Demo Website" writes it into
+# the include of /api/panic; until then the location has no upstream.
+limit_req_zone $binary_remote_addr zone={{ website_zone }}:10m rate={{ website_panic_rate }};
+proxy_cache_path /var/cache/nginx/{{ website_zone }} levels=1:2 keys_zone={{ website_zone }}:1m
+    inactive=1h max_size=10m use_temp_path=off;
+
+server {
+    listen {{ https_port }} ssl;
+    server_name {{ website_hostname }};
+
+    ssl_certificate /etc/letsencrypt/live/{{ website_hostname }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ website_hostname }}/privkey.pem;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # A location with its own add_header drops the server's, so the
+    # locations below repeat HSTS.
+    add_header Strict-Transport-Security "max-age=300" always;
+    root {{ website_root }};
+    index index.html;
+
+    location = /armed {
+        alias {{ website_root }}/.armed;
+        default_type text/plain;
+        add_header Cache-Control "no-store" always;
+        add_header Strict-Transport-Security "max-age=300" always;
+    }
+
+    location = /api/panic {
+        if (!-f {{ website_root }}/.armed) { return 423; }
+        limit_except POST { deny all; }
+        # The room shares one NAT address: the limit only stops floods.
+        limit_req zone={{ website_zone }} burst={{ website_panic_burst }} nodelay;
+        client_max_body_size 1k;
+
+        # The body is the round's nonce: one upstream request per round, the
+        # lock makes simultaneous presses wait for it. AAP also drops webhook
+        # deliveries with a body it has seen, hence a fresh nonce per round.
+        proxy_request_buffering on;
+        proxy_buffering on;
+        proxy_cache {{ website_zone }};
+        proxy_cache_methods POST;
+        proxy_cache_key "$request_method|$uri|$request_body";
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_lock_age 30s;
+        proxy_cache_valid 202 1h;
+        proxy_ignore_headers X-Accel-Expires Expires Cache-Control Set-Cookie Vary;
+        proxy_hide_header Set-Cookie;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+        proxy_send_timeout 10s;
+        proxy_next_upstream off;
+        add_header X-Panic-Delivery $upstream_cache_status always;
+        add_header Strict-Transport-Security "max-age=300" always;
+
+        proxy_http_version 1.1;
+        proxy_set_header X-Gitlab-Event "Push Hook";
+        proxy_set_header Content-Type "application/json";
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/pki/tls/certs/ca-bundle.crt;
+        proxy_ssl_verify_depth 3;
+        # Host, token and proxy_pass (playbooks/demo_website.yml writes
+        # <name>-panic.conf); the wildcard tolerates a missing file.
+        include /etc/nginx/aiops/{{ website_hostname }}-panic*.conf;
+    }
+}

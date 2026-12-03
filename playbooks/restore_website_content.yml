@@ -1,0 +1,44 @@
+---
+# Restore the demo website content: the EDA remediation of the Zabbix problem
+# "Demo website content unavailable" (job template "AIOps - Restore Website
+# Content", no AI). Restores the service, not only the injected fault: without
+# the aside copy the page is rendered again from the project.
+#
+# Host variables (AAP inventory): website_hostname, website_root.
+
+- name: Restore the demo website content
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Move the aside copy back
+      ansible.builtin.command:
+        argv: [mv, "{{ website_root }}/content.html.disabled", "{{ website_root }}/content.html"]
+        creates: "{{ website_root }}/content.html"
+        removes: "{{ website_root }}/content.html.disabled"
+
+    # force: false renders only when the page is still missing.
+    - name: Render the page when no aside copy existed
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../web/content.html.j2"
+        dest: "{{ website_root }}/content.html"
+        mode: "0644"
+        setype: httpd_sys_content_t
+        force: false
+
+    - name: Check that nginx serves the page again
+      ansible.builtin.command:
+        argv:
+          - curl
+          - -sS
+          - -o/dev/null
+          - -w%{http_code}
+          - --resolve
+          - "{{ website_hostname }}:443:127.0.0.1"
+          - https://{{ website_hostname }}/content.html
+      register: website_check
+      changed_when: false
+      failed_when: website_check.stdout != "200"
+      retries: 3
+      delay: 2
+      until: website_check is succeeded

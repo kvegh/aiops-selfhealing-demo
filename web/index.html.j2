@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Hat | Enterprise Open Source</title>
+<!--
+  Outer shell. This file is never touched by the demo fault, so it keeps
+  polling content.html and every phone in the room flips to the outage and
+  back on its own. content.html is the file that actually disappears, and
+  it carries its own styling -- the shell only styles the 404 state.
+-->
+<style>
+    /* No webfonts on purpose: every byte is served from this host, so the
+       page renders identically on a phone with no internet beyond the venue
+       wifi. The system stack is close enough to Red Hat Text in weight and
+       proportion that the look survives. */
+    :root {
+        --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+                Arial, "Noto Sans", sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas,
+                "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; padding: 0; }
+
+    body {
+        font-family: var(--sans);
+        background: #fff;
+        color: #151515;
+        -webkit-text-size-adjust: 100%;
+    }
+
+    #stage.is-gone { display: none; }
+
+    /* ---- the 404 the audience gets when the site goes down -------- */
+
+    #notfound {
+        display: none;
+        padding: 10vh 24px;
+        text-align: center;
+        font-family: var(--mono);
+    }
+
+    #notfound.is-shown { display: block; }
+
+    #notfound h1 {
+        margin: 0 0 10px;
+        font-family: var(--sans);
+        font-size: clamp(56px, 16vw, 128px);
+        font-weight: 900;
+        letter-spacing: -0.04em;
+        line-height: 1;
+        color: #151515;
+    }
+
+    #notfound .sub {
+        margin: 0;
+        font-size: clamp(16px, 3.4vw, 21px);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+
+    /* Sized for a conference projector and for screen-casting in a call:
+       this is the state the audience stares at while the platform works,
+       so it has to read from the back of the room. */
+    #notfound .hr {
+        max-width: 1000px;
+        margin: 34px auto 0;
+        border-top: 2px solid #ee0000;
+        padding-top: 26px;
+    }
+
+    #notfound .hr p {
+        margin: 14px 0;
+        font-size: clamp(21px, 3.6vw, 38px);
+        line-height: 1.35;
+        font-weight: 700;
+        color: #ee0000;
+    }
+
+    #notfound .hr .panic {
+        font-family: var(--sans);
+        font-size: clamp(36px, 7vw, 96px);
+        font-weight: 900;
+        letter-spacing: -0.025em;
+        line-height: 1.1;
+    }
+
+    #notfound .server {
+        margin-top: 26px;
+        font-size: 13px;
+        color: #9a9a9a;
+    }
+
+    /* Small pulse so a static 404 still looks like something is happening. */
+    #notfound .watching {
+        display: inline-block;
+        margin-top: 30px;
+        padding: 14px 30px;
+        border: 3px solid #ee0000;
+        border-radius: 999px;
+        font-size: clamp(19px, 3.2vw, 34px);
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        color: #ee0000;
+    }
+
+    #notfound .dot {
+        display: inline-block;
+        width: 0.5em;
+        height: 0.5em;
+        margin-right: 0.45em;
+        border-radius: 50%;
+        background: #ee0000;
+        vertical-align: baseline;
+        animation: blink 1.3s ease-in-out infinite;
+    }
+
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+    @media (prefers-reduced-motion: reduce) {
+        #notfound .dot { animation: none; }
+    }
+
+    /* ---- click feedback ------------------------------------------- */
+
+    #flash {
+        position: fixed;
+        inset: 0;
+        display: none;
+        place-items: center;
+        background: rgba(0, 0, 0, 0.86);
+        color: #fff;
+        font-family: var(--sans);
+        font-weight: 900;
+        font-size: clamp(22px, 6vw, 40px);
+        text-align: center;
+        /* flash messages are set with textContent, so \n needs pre-line
+           to render as a line break */
+        white-space: pre-line;
+        padding: 24px;
+        z-index: 10;
+    }
+
+    #flash.is-shown { display: grid; }
+</style>
+</head>
+<body>
+
+<main id="stage"></main>
+
+<section id="notfound">
+    <h1>404</h1>
+    <p class="sub">Not Found</p>
+    <div class="hr">
+        <p class="panic">OMG, PANIC, it is KAPUTT!!!</p>
+        <p id="nf-note">&nbsp;</p>
+    </div>
+    <p class="watching"><span class="dot"></span>Monitoring has been notified</p>
+    <p class="server">nginx (Red Hat Enterprise Linux) Server at {{ website_hostname }} Port 443</p>
+</section>
+
+<div id="flash"><span id="flash-text"></span></div>
+
+<script>
+(function () {
+    "use strict";
+
+    var POLL_MS = 2000;
+
+    var stage = document.getElementById("stage");
+    var notfound = document.getElementById("notfound");
+    var nfNote = document.getElementById("nf-note");
+    var flash = document.getElementById("flash");
+    var flashText = document.getElementById("flash-text");
+
+    var up = null;                  // null = unknown, true/false once polled
+    var armed = null;               // server-side state, not this tab's opinion
+    var nonce = null;               // read from the marker, sent as the body
+    var usedNonce = null;           // the round this tab has already pressed in
+    var inFlight = false;
+
+    function showFlash(msg, ms) {
+        flashText.textContent = msg;
+        flash.classList.add("is-shown");
+        if (ms) {
+            setTimeout(function () { flash.classList.remove("is-shown"); }, ms);
+        }
+    }
+
+    // Whether the button is live is decided by the server, not by whether
+    // this particular tab has clicked. One press disarms it for the whole
+    // room. EDA re-arms only after monitoring confirms recovery, so the
+    // next press creates a fresh incident.
+    function applyArmedState() {
+        var btn = document.getElementById("panic-button");
+        if (!btn) { return; }
+
+        var big = btn.querySelector(".pb-big");
+        var small = btn.querySelector(".pb-small");
+
+        if (armed === false) {
+            btn.disabled = true;
+            if (big) { big.innerHTML = "BUTTON<br>DISARMED"; }
+            if (small) { small.textContent = "Waiting for recovery"; }
+        } else if (armed === true && !inFlight) {
+            btn.disabled = false;
+            if (big) { big.innerHTML = "DO NOT<br>PUSH!"; }
+            if (small) { small.textContent = "Secret Red Hat Button"; }
+        }
+    }
+
+    // Must be re-bound every time content.html is re-injected.
+    function bindButton() {
+        var btn = document.getElementById("panic-button");
+        if (!btn) { return; }
+
+        btn.addEventListener("click", function () {
+            if (inFlight || armed !== true) { return; }
+            inFlight = true;
+            btn.disabled = true;
+
+            showFlash("You pushed it.\nWhy did you have to do that?\nNow bear the consequences.");
+
+            // nginx holds the webhook key and pins the job template, so no
+            // credential reaches the browser. The nonce makes each delivery
+            // unique: AAP hashes the body to deduplicate and would silently
+            // drop a repeat.
+            fetch("/api/panic", {
+                method: "POST",
+                cache: "no-store",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ nonce: nonce })
+            })
+                .then(function (r) {
+                    // Another participant may disarm the server between
+                    // this tab's last poll and its press (423), or may have
+                    // pressed first in this round while the fault job is
+                    // still starting (nginx serves the first press's cached
+                    // 202 and marks it HIT). Both are expected.
+                    var beaten = r.status === 423 ||
+                        r.headers.get("X-Panic-Delivery") === "HIT";
+
+                    // An accepted or beaten press settles this round for
+                    // this tab. The marker keeps the same nonce until the
+                    // fault job deletes it, which can take a while, so polls
+                    // must not re-enable the button for this round. Errors
+                    // do not count, so the press can be retried.
+                    if (beaten || r.ok) { usedNonce = nonce; }
+
+                    if (beaten) {
+                        armed = false;
+                        applyArmedState();
+                        showFlash("Someone beat you to it.", 2200);
+                        return;
+                    }
+                    if (!r.ok) { throw new Error("HTTP " + r.status); }
+                    showFlash("You pushed it.\nWhy did you have to do that?\nNow bear the consequences.", 6000);
+                    armed = false;          // the poll will confirm it
+                    applyArmedState();
+                })
+                .catch(function (err) {
+                    showFlash("Fault injection failed: " + err.message, 4000);
+                })
+                .then(function () { inFlight = false; });
+        });
+
+        applyArmedState();
+    }
+
+    // 200 = marker present, body is the nonce. 404 = the marker is gone.
+    // A marker still holding the nonce this tab pressed with is not armed:
+    // only a fresh nonce, written after recovery, starts a new round.
+    function pollArmed() {
+        fetch("armed?t=" + Date.now(), { cache: "no-store" })
+            .then(function (r) {
+                if (!r.ok) { armed = false; return null; }
+                return r.text();
+            })
+            .then(function (t) {
+                if (t !== null) { nonce = t.trim(); armed = nonce !== usedNonce; }
+                applyArmedState();
+            })
+            .catch(function () { armed = false; applyArmedState(); });
+    }
+
+    function render(state, html) {
+        if (state === up) { return; }       // only touch the DOM on a transition
+        up = state;
+
+        if (state) {
+            stage.innerHTML = html;
+            stage.classList.remove("is-gone");
+            notfound.classList.remove("is-shown");
+            // Recovery alone does not re-arm. The server publishes a fresh
+            // nonce after monitoring confirms the site is healthy.
+            bindButton();
+        } else {
+            stage.classList.add("is-gone");
+            stage.innerHTML = "";
+            notfound.classList.add("is-shown");
+            nfNote.textContent = "Outage detected at " + new Date().toLocaleTimeString() + ".";
+            flash.classList.remove("is-shown");
+        }
+    }
+
+    function poll() {
+        fetch("content.html?t=" + Date.now(), { cache: "no-store" })
+            .then(function (r) {
+                if (r.ok) { return r.text().then(function (t) { render(true, t); }); }
+                render(false);
+            })
+            .catch(function () { render(false); });
+    }
+
+    poll();
+    pollArmed();
+    setInterval(poll, POLL_MS);
+    setInterval(pollArmed, POLL_MS);
+}());
+</script>
+
+</body>
+</html>

@@ -1,0 +1,29 @@
+---
+# Break the demo website: the target of the Big Bad Button. The job template
+# "AIOps - Simulate Website Outage" is launched by its GitLab webhook (nginx
+# /api/panic, first press of a round).
+#
+# content.html is moved aside, so nginx answers a real 404; index.html keeps
+# polling it and every open page flips to the outage. Zabbix sees the 404,
+# EDA restores the content (restore_website_content.yml) and, after the
+# recovery, re-arms the button (arm_demo_button.yml).
+#
+# Host variables (AAP inventory): website_root.
+
+- name: Inject the demo website fault
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tasks:
+    # First: without the marker nginx answers 423 on /api/panic, which
+    # disarms every page in the room until EDA re-arms after the recovery.
+    - name: Disarm the button
+      ansible.builtin.file:
+        path: "{{ website_root }}/.armed"
+        state: absent
+
+    # removes: a second press is a no-op, not an error.
+    - name: Move the page content aside
+      ansible.builtin.command:
+        argv: [mv, "{{ website_root }}/content.html", "{{ website_root }}/content.html.disabled"]
+        removes: "{{ website_root }}/content.html"
