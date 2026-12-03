@@ -1,0 +1,49 @@
+---
+# Zabbix events from the AAP Event Stream (webhook playbooks/files/
+# zabbix-event-stream.js): event_name, event_value (1 problem, 0 recovery),
+# host_host, event_id, trigger_id. Trigger names come from the vendor template
+# "Linux by Zabbix agent" and from playbooks/zabbix-config.yml.
+- name: AIOps self-healing
+  hosts: all
+  sources:
+    # The activation maps the Event Stream over this source; host and port are
+    # never used but required by the plugin schema.
+    - ansible.eda.webhook:
+        host: 0.0.0.0
+        port: 5000
+  rules:
+    # AI scenario: Claude gets the alarm (which host, which trigger), never the fix.
+    - name: Zabbix agent down on testserver1 - Claude analyses and fixes
+      condition: >-
+        event.payload.event_name is search("Zabbix agent is not available", ignorecase=true) and
+        event.payload.event_value == 1 and
+        event.payload.host_host == "testserver1"
+      action:
+        run_job_template:
+          name: AIOps - Run Claude analyse and fix
+          organization: Default
+          job_args:
+            extra_vars:
+              zabbix_alarm_host: "{{ event.payload.host_host }}"
+              zabbix_alarm_name: "{{ event.payload.event_name }}"
+              zabbix_alarm_event_id: "{{ event.payload.event_id }}"
+              zabbix_alarm_trigger_id: "{{ event.payload.trigger_id }}"
+
+    # Website scenario: fixed EDA remediation, no AI.
+    - name: Website content unavailable - restore content
+      condition: >-
+        event.payload.event_name is search("Demo website content unavailable", ignorecase=true) and
+        event.payload.event_value == 1
+      action:
+        run_job_template:
+          name: AIOps - Restore Website Content
+          organization: Default
+
+    - name: Website recovered - arm the demo button
+      condition: >-
+        event.payload.event_name is search("Demo website content unavailable", ignorecase=true) and
+        event.payload.event_value == 0
+      action:
+        run_job_template:
+          name: AIOps - Arm Demo Button
+          organization: Default

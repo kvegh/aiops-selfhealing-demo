@@ -1,0 +1,65 @@
+---
+# Zabbix agent 2 on testserver1 (job template "AIOps - Deploy Zabbix Agent",
+# limit: testserver1). Idempotent and self-contained: the same run restores a
+# stopped or removed agent, which makes it the repair Claude can find for the
+# agent-down scenario.
+# Inventory: the Zabbix server address is ansible_host of the host "zabbix".
+# Credential: the machine credential of the guests (become).
+
+- name: Install and configure Zabbix agent 2
+  hosts: all
+  become: true
+  vars:
+    zabbix_server: "{{ hostvars['zabbix']['ansible_host'] }}"
+    zabbix_el: "{{ ansible_facts['distribution_major_version'] }}"
+  tasks:
+    - name: Trust the fingerprint-pinned Zabbix signing key
+      ansible.builtin.rpm_key:
+        key: https://repo.zabbix.com/RPM-GPG-KEY-ZABBIX-B5333005
+        fingerprint: 4C3D6F2CC75F5146754FC374D913219AB5333005
+
+    # Agent 2 is not in the RHEL repositories.
+    - name: Install the Zabbix 7.4 repository
+      ansible.builtin.dnf:
+        name: "https://repo.zabbix.com/zabbix/7.4/release/rhel/{{ zabbix_el }}/noarch/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
+
+    - name: Install zabbix-agent2
+      ansible.builtin.dnf:
+        name: zabbix-agent2
+
+    # Hostname must equal the Zabbix host name. The package defaults
+    # (ServerActive=127.0.0.1, Hostname=Zabbix server) fill the agent log with
+    # active-check errors, a red herring when Claude reads it.
+    - name: Point the agent at the Zabbix server
+      ansible.builtin.lineinfile:
+        path: /etc/zabbix/zabbix_agent2.conf
+        regexp: "^{{ item.key }}="
+        line: "{{ item.key }}={{ item.value }}"
+      loop:
+        - {key: Server, value: "{{ zabbix_server }}"}
+        - {key: ServerActive, value: "{{ zabbix_server }}"}
+        - {key: Hostname, value: "{{ inventory_hostname }}"}
+      notify: Restart zabbix-agent2
+
+    # The vendor template polls the agent passively on 10050/tcp.
+    - name: Open the agent port
+      ansible.builtin.include_role:
+        name: redhat.rhel_system_roles.firewall
+      vars:
+        firewall:
+          - port: 10050/tcp
+            state: enabled
+            permanent: true
+            runtime: true
+
+    - name: Enable and start zabbix-agent2
+      ansible.builtin.service:
+        name: zabbix-agent2
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart zabbix-agent2
+      ansible.builtin.service:
+        name: zabbix-agent2
+        state: restarted

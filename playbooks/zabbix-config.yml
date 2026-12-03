@@ -1,0 +1,208 @@
+---
+# Zabbix configuration as code for the AIOps demo (job template "AIOps -
+# Configure Zabbix", limit: zabbix). Runs after the AAP content step, because
+# the Event Stream URL contains a UUID that exists only once the content step
+# created the stream.
+#   1. Wait for the API, replace the appliance's default Admin password.
+#   2. Host group, the website host (HTTP check + trigger) and testserver1
+#      (vendor templates, short agent timeout).
+#   3. Webhook media type to the AAP Event Stream, Admin's media, one action
+#      on the host group (problem and recovery).
+#   4. Read-only user for the Zabbix MCP server.
+# Inventory: host "zabbix" (httpapi connection vars, names below), plus the
+# hosts "testserver1" (ansible_host) and "hypervisor" (website_hostname).
+# Credentials: "AIOps Zabbix API" (zabbix_admin_password,
+# zabbix_mcp_password), "AIOps Event Stream login" (event_stream_username,
+# event_stream_password), a native "Red Hat Ansible Automation Platform"
+# credential (Event Stream lookup).
+# The trigger names are the match strings of extensions/eda/rulebooks/aiops.yml.
+# Zabbix macros ({EVENT.ID}, ...) use single braces, so Jinja leaves them alone.
+
+- name: Configure Zabbix for the AIOps demo
+  hosts: zabbix
+  gather_facts: false
+  vars:
+    ansible_httpapi_pass: "{{ zabbix_admin_password }}"
+    zabbix_api_url: "http://{{ hostvars[inventory_hostname]['ansible_host'] }}:{{ ansible_httpapi_port }}/api_jsonrpc.php"
+    zabbix_default_password: zabbix  # vendor appliance default, public
+    website_hostname: "{{ hostvars['hypervisor']['website_hostname'] }}"
+  tasks:
+    # No unauthenticated readiness probe in community.zabbix: plain API call.
+    - name: Wait until the Zabbix 7.4 API answers
+      ansible.builtin.uri:
+        url: "{{ zabbix_api_url }}"
+        method: POST
+        body_format: json
+        body: {jsonrpc: "2.0", method: apiinfo.version, params: {}, id: 1}
+      register: zabbix_version
+      until: zabbix_version.json.result | default('') is match('7\.4\.')
+      retries: 30
+      delay: 10
+      delegate_to: localhost
+
+    # A fresh appliance still accepts Admin/zabbix; after the first run it
+    # does not, so reruns skip the password change.
+    - name: Check whether the appliance default password still works
+      ansible.builtin.uri:
+        url: "{{ zabbix_api_url }}"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          method: user.login
+          params: {username: "{{ ansible_user }}", password: "{{ zabbix_default_password }}"}
+          id: 1
+      register: zabbix_default_login
+      delegate_to: localhost
+      no_log: true
+
+    - name: Replace the default Admin password
+      community.zabbix.zabbix_user:
+        username: "{{ ansible_user }}"
+        usrgrps: [Zabbix administrators]
+        role_name: Super admin role
+        passwd: "{{ zabbix_admin_password }}"
+        current_passwd: "{{ zabbix_default_password }}"
+        override_passwd: true
+      vars:
+        ansible_httpapi_pass: "{{ zabbix_default_password }}"
+      when: zabbix_default_login.json.result is defined
+      no_log: true
+
+    # Zabbix ends all sessions of a user whose password changed; the next
+    # task logs in again with the new password.
+    - name: Drop the API session of the default password
+      ansible.builtin.meta: reset_connection
+
+    - name: Create the host group
+      community.zabbix.zabbix_group:
+        host_groups: ["{{ zabbix_host_group }}"]
+
+    # No interface: the website host carries only the HTTP agent item.
+    - name: Create the website host
+      community.zabbix.zabbix_host:
+        host_name: demo-website
+        host_groups: ["{{ zabbix_host_group }}"]
+        tags: [{tag: purpose, value: aiops-website}]
+
+    - name: Create the testserver1 host with the vendor templates
+      community.zabbix.zabbix_host:
+        host_name: testserver1
+        host_groups: ["{{ zabbix_host_group }}"]
+        link_templates: [Linux by Zabbix agent, ICMP Ping]
+        interfaces:
+          - {type: agent, main: 1, useip: 1, ip: "{{ hostvars['testserver1']['ansible_host'] }}", port: "10050"}
+        # Default is 3m; a short value lets the agent-down scenario start fast.
+        macros:
+          - {macro: "{$AGENT.TIMEOUT}", value: "{{ zabbix_agent_timeout }}", description: fast demo detection}
+        tags: [{tag: purpose, value: aiops-agent}]
+
+    - name: Check the website content every 4 seconds
+      community.zabbix.zabbix_item:
+        name: Demo website content HTTP status
+        host_name: demo-website
+        params:
+          key: demo.website.http_status
+          type: http_agent
+          value_type: numeric_unsigned
+          interval: 4s
+          url: "https://{{ website_hostname }}/content.html"
+          retrieve_mode: 1  # headers only
+          status_codes: ""  # any status is a value, the trigger judges it
+          follow_redirects: 0
+          verify_peer: 1
+          verify_host: 1
+          timeout: 10s
+          preprocessing:
+            - type: regex
+              params: |-
+                ^HTTP/\S+[ \t]+([0-9]{3})
+                \1
+              error_handler: zabbix_server
+
+    - name: Raise a problem when the content is not served
+      community.zabbix.zabbix_trigger:
+        name: "Demo website content unavailable: {{ website_hostname }}"
+        host_name: demo-website
+        params:
+          expression: last(/demo-website/demo.website.http_status)<>200
+          severity: average
+
+    # Certified ansible.eda reads the stream with the native AAP credential's
+    # environment; its token fallback does not know CONTROLLER_OAUTH_TOKEN,
+    # so host and token are passed explicitly.
+    - name: Read the Event Stream URL
+      ansible.eda.event_stream_info:
+        name: "{{ zabbix_event_stream }}"
+        controller_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+        controller_token: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | default(omit, true) }}"
+      register: zabbix_stream
+      failed_when: zabbix_stream.event_streams | length != 1
+      delegate_to: localhost
+
+    # The shipped Zabbix EDA media type sends no credentials, so a custom
+    # webhook posts to the Basic-auth Event Stream.
+    - name: Create the webhook media type to the Event Stream
+      community.zabbix.zabbix_mediatype:
+        name: AIOps Event Stream
+        type: webhook
+        webhook_script: "{{ lookup('ansible.builtin.file', 'files/zabbix-event-stream.js') }}"
+        webhook_timeout: 10s
+        max_attempts: 3
+        attempt_interval: 10s
+        webhook_params:
+          - {name: endpoint, value: "{{ zabbix_stream.event_streams[0].url }}"}
+          - {name: username, value: "{{ event_stream_username }}"}
+          - {name: password, value: "{{ event_stream_password }}"}
+          - {name: event_id, value: "{EVENT.ID}"}
+          - {name: event_name, value: "{EVENT.NAME}"}
+          - {name: event_value, value: "{EVENT.VALUE}"}
+          - {name: trigger_id, value: "{TRIGGER.ID}"}
+          - {name: host_host, value: "{HOST.HOST}"}
+      no_log: true
+
+    - name: Give Admin the Event Stream media
+      community.zabbix.zabbix_user:
+        username: "{{ ansible_user }}"
+        usrgrps: [Zabbix administrators]
+        role_name: Super admin role
+        passwd: "{{ zabbix_admin_password }}"  # required by the module, not changed
+        user_medias:
+          - {mediatype: AIOps Event Stream, sendto: "{{ zabbix_stream.event_streams[0].url }}"}
+      no_log: true
+
+    # One action for the whole group; the rulebook picks the events it acts on.
+    - name: Send problems and recoveries of the group to the Event Stream
+      community.zabbix.zabbix_action:
+        name: AIOps Event Stream
+        event_source: trigger
+        conditions:
+          - {type: host_group, operator: "=", value: "{{ zabbix_host_group }}"}
+        operations:
+          - type: send_message
+            media_type: AIOps Event Stream
+            send_to_users: ["{{ ansible_user }}"]
+            subject: "Problem: {EVENT.NAME}"
+            op_message: "Problem on {HOST.NAME}: {EVENT.NAME}"
+        recovery_operations:
+          - type: send_message
+            media_type: AIOps Event Stream
+            send_to_users: ["{{ ansible_user }}"]
+            subject: "Resolved: {EVENT.NAME}"
+            op_message: "Resolved on {HOST.NAME}: {EVENT.NAME}"
+
+    - name: Create the read-only group of the Zabbix MCP server
+      community.zabbix.zabbix_usergroup:
+        name: AIOps MCP read-only
+        gui_access: internal
+        hostgroup_rights:
+          - {host_group: "{{ zabbix_host_group }}", permission: read-only}
+
+    # Password set on creation only; reruns leave it as is.
+    - name: Create the read-only user of the Zabbix MCP server
+      community.zabbix.zabbix_user:
+        username: "{{ zabbix_mcp_user }}"
+        usrgrps: [AIOps MCP read-only]
+        role_name: User role
+        passwd: "{{ zabbix_mcp_password }}"
+      no_log: true
