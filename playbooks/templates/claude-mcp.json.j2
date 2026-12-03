@@ -1,0 +1,28 @@
+{# keep-id maps the agent account to the user each image runs as (linux-mcp: 1001, initMAX: 999), so the containers can read the mounted 0600 files. #}
+{{ {
+  'mcpServers': {
+    'linux-mcp': {
+      'type': 'stdio',
+      'command': 'podman',
+      'args': ['run', '--rm', '-i', '--pull=never',
+               '--userns', 'keep-id:uid=1001,gid=0',
+               '-e', 'LINUX_MCP_USER=' ~ linux_mcp_remote_user,
+               '-v', claude_ssh_dir ~ ':/var/lib/mcp/.ssh:ro,z',
+               linux_mcp_image]
+    },
+    'zabbix': {
+      'type': 'stdio',
+      'command': 'podman',
+      'args': ['run', '--rm', '-i', '--pull=never',
+               '--userns', 'keep-id:uid=999,gid=999',
+               '-v', claude_home ~ '/.config/zabbix-mcp/config.toml:/etc/zabbix-mcp/config.toml:ro,z',
+               'localhost/zabbix-mcp-server:' ~ zabbix_mcp_source.version,
+               '--config', '/etc/zabbix-mcp/config.toml']
+    },
+    'aap-mcp': {
+      'type': 'http',
+      'url': claude_aap_mcp,
+      'headers': {'Authorization': 'Bearer ' ~ aap_token}
+    }
+  }
+} | to_nice_json }}

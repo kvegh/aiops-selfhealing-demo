@@ -1,0 +1,20 @@
+{{ {
+  'permissions': {
+    'defaultMode': 'dontAsk',
+    'allow': [
+      'mcp__linux-mcp',
+      'mcp__zabbix',
+      'mcp__aap-mcp__job_templates_list',
+      'mcp__aap-mcp__job_templates_retrieve',
+      'mcp__aap-mcp__job_templates_launch_retrieve',
+      'mcp__aap-mcp__job_templates_launch_create',
+      'mcp__aap-mcp__jobs_list',
+      'mcp__aap-mcp__jobs_retrieve',
+      'mcp__aap-mcp__jobs_job_events_list',
+      'mcp__aap-mcp__jobs_stdout_retrieve',
+      'mcp__aap-mcp__hosts_list',
+      'mcp__aap-mcp__inventories_list'
+    ],
+    'deny': ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']
+  }
+} | to_nice_json }}

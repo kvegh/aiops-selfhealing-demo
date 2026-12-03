@@ -1,0 +1,228 @@
+---
+# Install Claude Code and its three MCP servers on the TRA VM.
+#
+# One agent account runs everything: the EDA-launched analyse-and-fix job and
+# Command Center NG (CCNG), which shows that account's saved sessions. So the
+# workspace holds all of Claude's configuration (CLAUDE.md, .mcp.json,
+# .claude/settings.json) and a session continued in CCNG has the same tools
+# and limits as the AAP run.
+#
+# MCP servers (stdio containers run by the agent account, AAP MCP over HTTPS):
+# - linux-mcp: Red Hat's container image, pinned by digest (Red Hat documents
+#   the image for RHEL 9 and 10; the RPM needs RHEL 9.9+/10.3+, the TRA image
+#   is older). It reads testserver1 over SSH as the read-only user mcp.
+# - zabbix: upstream initMAX source at a pinned commit, built locally (no
+#   published image), read-only, with an API token of the read-only Zabbix
+#   user generated here.
+# - aap-mcp: the AAP MCP server, token of the native AAP credential.
+#
+# Inputs: group vars of the CaC (claude_*, linux_mcp_*, zabbix_mcp_source),
+# zabbix_mcp_user of the Zabbix host, credentials "AIOps Claude Vertex AI"
+# (claude_vertex_*), "AIOps Zabbix API" (zabbix_mcp_password) and the native
+# AAP credential (aap_hostname, aap_token). The infra playbook registers the
+# VM with Red Hat.
+
+- name: Install Claude Code and the MCP servers
+  hosts: tra
+  become: true
+  vars:
+    claude_home: "/home/{{ claude_agent_user }}"
+    claude_ssh_dir: "{{ claude_home }}/.config/linux-mcp/ssh"
+    claude_zabbix_url: "http://{{ hostvars[claude_zabbix_host].ansible_host }}"
+    claude_zabbix_user: "{{ hostvars[claude_zabbix_host].zabbix_mcp_user }}"
+    claude_aap_mcp: "{{ claude_aap_mcp_url | default(aap_hostname ~ ':8448/mcp') }}"
+    # Rootless podman needs the account's runtime directory.
+    claude_env:
+      XDG_RUNTIME_DIR: "/run/user/{{ claude_user.uid }}"
+  tasks:
+    - name: Install podman and git
+      ansible.builtin.dnf:
+        name: [podman, git]
+        state: present
+
+    - name: Create the agent account
+      ansible.builtin.user:
+        name: "{{ claude_agent_user }}"
+        home: "{{ claude_home }}"
+      register: claude_user
+
+    # Keeps the user runtime directory alive without a login session.
+    - name: Enable lingering for the agent account
+      ansible.builtin.command: loginctl enable-linger {{ claude_agent_user }}
+      args:
+        creates: /var/lib/systemd/linger/{{ claude_agent_user }}
+
+    - name: Install the pinned Claude Code binary
+      ansible.builtin.get_url:
+        url: "{{ claude_release.url }}"
+        checksum: "sha256:{{ claude_release.sha256 }}"
+        dest: /usr/local/bin/claude
+        mode: '0755'
+
+    - name: Create the workspace and configuration directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0700'
+      loop:
+        - "{{ claude_workspace }}"
+        - "{{ claude_workspace }}/.claude"
+        - "{{ claude_home }}/.claude"
+        - "{{ claude_home }}/.config"
+        - "{{ claude_home }}/.config/linux-mcp"
+        - "{{ claude_home }}/.config/gcloud"
+        - "{{ claude_home }}/.config/zabbix-mcp"
+        - "{{ claude_ssh_dir }}"
+        - "{{ claude_home }}/src"
+
+    - name: Install the guardrails
+      ansible.builtin.copy:
+        src: files/CLAUDE.md
+        dest: "{{ claude_workspace }}/CLAUDE.md"
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0600'
+
+    - name: Install the workspace and user settings
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0600'
+      loop:
+        - {src: templates/claude-workspace-settings.json.j2, dest: "{{ claude_workspace }}/.claude/settings.json"}
+        - {src: templates/claude-user-settings.json.j2, dest: "{{ claude_home }}/.claude/settings.json"}
+
+    - name: Install the Google credentials for Vertex AI
+      ansible.builtin.copy:
+        content: "{{ claude_vertex_adc }}"
+        dest: "{{ claude_home }}/.config/gcloud/application_default_credentials.json"
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0600'
+      no_log: true
+
+    # linux-mcp: the container sees claude_ssh_dir as its ~/.ssh.
+    - name: Create the linux-mcp SSH key
+      ansible.builtin.command: ssh-keygen -q -t ed25519 -N '' -C linux-mcp -f {{ claude_ssh_dir }}/id_ed25519
+      args:
+        creates: "{{ claude_ssh_dir }}/id_ed25519"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+
+    - name: Read the linux-mcp public key
+      ansible.builtin.slurp:
+        src: "{{ claude_ssh_dir }}/id_ed25519.pub"
+      register: claude_ssh_pubkey
+
+    - name: Create the read-only linux-mcp user on the target
+      ansible.builtin.user:
+        name: "{{ linux_mcp_remote_user }}"
+        groups: systemd-journal
+        append: true
+      delegate_to: "{{ linux_mcp_target }}"
+
+    - name: Authorize the linux-mcp key on the target
+      ansible.posix.authorized_key:
+        user: "{{ linux_mcp_remote_user }}"
+        key: "{{ claude_ssh_pubkey.content | b64decode }}"
+      delegate_to: "{{ linux_mcp_target }}"
+
+    # Trust on first use: the target is a fresh VM of this deployment.
+    - name: Read the target's host key
+      ansible.builtin.command: ssh-keyscan -t ed25519 {{ hostvars[linux_mcp_target].ansible_host }}
+      register: claude_target_hostkey
+      changed_when: false
+
+    - name: Write the SSH alias, known host and the empty crt file linux-mcp expects
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ claude_ssh_dir }}/{{ item.name }}"
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0600'
+      loop:
+        - name: config
+          content: |
+            Host {{ linux_mcp_target }}
+                HostName {{ hostvars[linux_mcp_target].ansible_host }}
+                User {{ linux_mcp_remote_user }}
+                IdentityFile ~/.ssh/id_ed25519
+        - {name: known_hosts, content: "{{ claude_target_hostkey.stdout }}\n"}
+        - {name: crt, content: ''}
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Pull the linux-mcp image
+      containers.podman.podman_image:
+        name: "{{ linux_mcp_image }}"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+      environment: "{{ claude_env }}"
+
+    # Zabbix MCP: no published image, so build the pinned upstream source.
+    - name: Check out the Zabbix MCP source
+      ansible.builtin.git:
+        repo: "{{ zabbix_mcp_source.repo }}"
+        version: "{{ zabbix_mcp_source.version }}"
+        dest: "{{ claude_home }}/src/zabbix-mcp-server"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+
+    - name: Build the Zabbix MCP image
+      containers.podman.podman_image:
+        name: localhost/zabbix-mcp-server
+        tag: "{{ zabbix_mcp_source.version }}"
+        path: "{{ claude_home }}/src/zabbix-mcp-server"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+      environment: "{{ claude_env }}"
+
+    # The read-only user creates its own token: initMAX accepts only tokens
+    # on Zabbix 7.x. A rerun replaces the token.
+    - name: Generate the Zabbix MCP API token
+      community.zabbix.zabbix_token:
+        name: aiops-zabbix-mcp
+        username: "{{ claude_zabbix_user }}"
+        status: true
+        generate_token: true
+      delegate_to: "{{ claude_zabbix_host }}"
+      become: false
+      vars:
+        ansible_user: "{{ claude_zabbix_user }}"
+        ansible_httpapi_pass: "{{ zabbix_mcp_password }}"
+      register: claude_zabbix_token
+      no_log: true
+
+    - name: Write the Zabbix MCP configuration
+      ansible.builtin.template:
+        src: templates/zabbix-mcp.toml.j2
+        dest: "{{ claude_home }}/.config/zabbix-mcp/config.toml"
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0600'
+      no_log: true
+
+    - name: Write the MCP server definitions
+      ansible.builtin.template:
+        src: templates/claude-mcp.json.j2
+        dest: "{{ claude_workspace }}/.mcp.json"
+        owner: "{{ claude_agent_user }}"
+        group: "{{ claude_agent_user }}"
+        mode: '0600'
+      no_log: true
+
+    # Handshake with all three servers, no model call.
+    - name: Check the MCP servers
+      ansible.builtin.command: /usr/local/bin/claude mcp list
+      args:
+        chdir: "{{ claude_workspace }}"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+      environment: "{{ claude_env }}"
+      register: claude_mcp_list
+      changed_when: false
+      failed_when: claude_mcp_list.stdout_lines | select('search', 'Connected') | length != 3

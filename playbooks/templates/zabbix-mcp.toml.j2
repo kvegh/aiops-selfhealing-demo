@@ -1,0 +1,11 @@
+# Zabbix MCP (initMAX): stdio, read-only, investigation tool groups only.
+[server]
+transport = "stdio"
+log_level = "info"
+tools = ["host", "hostgroup", "problem", "trigger", "event", "item", "history"]
+compact_output = true
+
+[zabbix.aiops]
+url = {{ claude_zabbix_url | to_json }}
+api_token = {{ claude_zabbix_token.token | to_json }}
+read_only = true

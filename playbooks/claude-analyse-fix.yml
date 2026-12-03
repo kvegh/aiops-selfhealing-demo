@@ -1,0 +1,135 @@
+---
+# Let Claude analyse a Zabbix alarm and fix it through AAP. Launched by the
+# EDA rule with the alarm context as extra variables:
+#   zabbix_alarm_host        Zabbix host name (= linux-mcp SSH alias)
+#   zabbix_alarm_name        problem name
+#   zabbix_alarm_event_id    Zabbix event ID
+#   zabbix_alarm_trigger_id  Zabbix trigger ID (used for the recovery check)
+# (extensions/eda/rulebooks/aiops.yml)
+#
+# The prompt carries only the alarm, never the fix: Claude picks the job
+# template itself (CLAUDE.md in the workspace sets the rules).
+#
+# Claude runs as the agent account in its workspace with session persistence,
+# a fixed session ID and a name, so the running session can be watched in
+# Command Center NG. Phases are not copied into this job's output; it shows
+# where to attach, Claude's final report, the AAP jobs launched during the
+# run and the Zabbix recovery. It fails only after printing all of that.
+#
+# Credentials: native AAP credential (job list), "AIOps Zabbix API"
+# (zabbix_mcp_password of the read-only user, recovery check).
+
+- name: Analyse and fix a Zabbix alarm with Claude
+  hosts: tra
+  become: true
+  gather_facts: false
+  vars:
+    claude_session_id: "{{ (awx_job_id | string ~ zabbix_alarm_host) | to_uuid }}"
+    claude_session_name: "AIOps job {{ awx_job_id }} {{ zabbix_alarm_host }}"
+    claude_zabbix_api: "http://{{ hostvars[claude_zabbix_host].ansible_host }}/api_jsonrpc.php"
+    claude_zabbix_user: "{{ hostvars[claude_zabbix_host].zabbix_mcp_user }}"
+    claude_prompt: >-
+      A Zabbix alarm fired: "{{ zabbix_alarm_name }}" on host {{ zabbix_alarm_host }}
+      (event {{ zabbix_alarm_event_id }}, trigger {{ zabbix_alarm_trigger_id }}).
+      Investigate it following CLAUDE.md, fix the root cause only by launching an
+      existing AAP job template, verify the recovery in Zabbix and write the final report.
+  tasks:
+    - name: Show where to watch the session
+      ansible.builtin.debug:
+        msg: "Claude session {{ claude_session_id }} '{{ claude_session_name }}' ({{ claude_agent_user }}, {{ claude_workspace }})"
+
+    - name: Read the agent account
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ claude_agent_user }}"
+
+    - name: Run Claude
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/timeout
+          - "900"
+          - /usr/local/bin/claude
+          - -p
+          - "{{ claude_prompt }}"
+          - --session-id
+          - "{{ claude_session_id }}"
+          - --name
+          - "{{ claude_session_name }}"
+          - --output-format
+          - json
+        chdir: "{{ claude_workspace }}"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+      environment:
+        # Rootless podman for the stdio MCP servers.
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[claude_agent_user][1] }}"
+      register: claude_run
+      changed_when: true
+      failed_when: false
+
+    - name: Read Claude's result
+      ansible.builtin.set_fact:
+        claude_result: "{{ claude_run.stdout | default('{}', true) | from_json }}"
+
+    - name: Show Claude's final report
+      ansible.builtin.debug:
+        msg:
+          - "exit code {{ claude_run.rc }} (124 = timeout), error: {{ claude_result.is_error | default(true) }},
+            turns: {{ claude_result.num_turns | default('-') }}, cost USD: {{ claude_result.total_cost_usd | default('-') }}"
+          - "{{ claude_result.result | default(claude_run.stderr | default('no output')) }}"
+
+    - name: List the AAP jobs started after this one
+      ansible.controller.job_list:
+        query:
+          id__gt: "{{ awx_job_id }}"
+      delegate_to: localhost
+      become: false
+      register: claude_jobs
+
+    - name: Show the AAP jobs launched during the run
+      ansible.builtin.debug:
+        msg: "{{ claude_jobs.results | map(attribute='name') | zip(claude_jobs.results | map(attribute='status')) | map('join', ': ') }}"
+
+    - name: Log in to Zabbix as the read-only user
+      ansible.builtin.uri:
+        url: "{{ claude_zabbix_api }}"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: '2.0'
+          method: user.login
+          params: {username: "{{ claude_zabbix_user }}", password: "{{ zabbix_mcp_password }}"}
+          id: 1
+      delegate_to: localhost
+      become: false
+      register: claude_zabbix_login
+      no_log: true
+
+    # community.zabbix has no wait-for-trigger module.
+    - name: Wait until the alarm's trigger is OK in Zabbix
+      ansible.builtin.uri:
+        url: "{{ claude_zabbix_api }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ claude_zabbix_login.json.result }}"
+        body_format: json
+        body:
+          jsonrpc: '2.0'
+          method: trigger.get
+          params: {triggerids: ["{{ zabbix_alarm_trigger_id }}"], output: [description, value]}
+          id: 1
+      delegate_to: localhost
+      become: false
+      register: claude_trigger
+      until: claude_trigger.json.result[0].value | default('1') == '0'
+      retries: 40
+      delay: 3
+      failed_when: false
+
+    - name: Require a successful run and the recovery
+      ansible.builtin.assert:
+        that:
+          - not claude_result.is_error | default(true)
+          - claude_trigger.json.result[0].value | default('1') == '0'
+        fail_msg: Claude reported an error or the alarm did not recover; see the report above and the session in CCNG.
+        success_msg: Alarm recovered.

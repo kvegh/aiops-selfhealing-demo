@@ -1,0 +1,10 @@
+{{ {
+  'env': {
+    'CLAUDE_CODE_USE_VERTEX': '1',
+    'ANTHROPIC_VERTEX_PROJECT_ID': claude_vertex_project_id,
+    'CLOUD_ML_REGION': claude_vertex_region,
+    'DISABLE_AUTOUPDATER': '1'
+  },
+  'model': claude_model,
+  'enableAllProjectMcpServers': true
+} | to_nice_json }}
