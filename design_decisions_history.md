@@ -61,6 +61,16 @@ Fixes found by the first deploy of 2.0.x on aap27-v34 (bead bead-wd-0gnz.45.17).
   `NODE_EXTRA_CA_CERTS`. The 1.8.1 code used the AAP address plus the CA too
   (`archive/docs/01-aap-mcp.md`). Agent choice (no public MCP route, no
   verification off).
+- 21:02 — Claude's permissions (dontAsk, MCP allow list, deny list) move
+  from the workspace's `.claude/settings.json` to the account's user settings
+  (`323c48f`). Why: the first agent-down run (job 177) had every MCP call
+  denied; Claude Code 2.1.331 ignores `permissions.allow` of an untrusted
+  workspace ("Ignoring 1 permissions.allow entry ... this workspace has not
+  been trusted", reproduced locally) and headless runs never show the trust
+  dialog. User settings are always read and also apply to CCNG sessions of
+  the account. Agent choice (instead of writing hasTrustDialogAccepted into
+  Claude's state file ~/.claude.json). Verified: agent-down run 194 fixed
+  testserver1 by launching Deploy Zabbix Agent (job 198).
 
 ## WF4 review decisions, row by row — 2026-12-03/04 CET
 

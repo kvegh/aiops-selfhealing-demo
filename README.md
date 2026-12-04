@@ -38,6 +38,9 @@ publishes 443), with an AutoDeploy CA certificate for the AAP's public name.
 `aap-infra.yml` therefore makes the TRA trust the AutoDeploy CA and resolve
 the AAP's public name to the AAP VM's internal address (`/etc/hosts`);
 Claude Code gets the CA through `NODE_EXTRA_CA_CERTS` in its user settings.
+Claude's permissions (dontAsk, MCP allow list, deny list) are in the agent
+account's user settings too: Claude Code ignores the allow rules of an
+untrusted workspace, and headless runs never show the trust dialog.
 
 Rulebook: [`extensions/eda/rulebooks/aiops.yml`](extensions/eda/rulebooks/aiops.yml).
 Webhook script (the one accepted 20-line exception to "no scripts"):
