@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Integration: functional test, requirements, deploy order, Git inventory — 2026-12-04 CET
+
+Implementation `53ca66f` (private CaC `5443ce6`, AutoDeploy catalog `34570de`),
+bead bead-wd-0gnz.45.17:
+- `playbooks/functional-test.yml` (policy: an automated functional test):
+  presses the button through nginx and requires outage, EDA restore, Zabbix
+  recovery with a newer trigger change time, re-armed button and the three
+  successful jobs; `uri` and `ansible.controller.job_list` only. The
+  agent-down scenario stays a manual test (minutes, model call).
+- `collections/requirements.yml`: every collection the playbooks use,
+  certified first; community.zabbix 4.3.0 with its dependencies pinned as
+  in the hub sync; community.general 13.5.0 and community.libvirt 2.4.0 as
+  in AutoDeploy (agent choice: the base hub's version instead of the old
+  11.4.0). containers.podman as a range until the first hub sync shows the
+  certified version (agent choice, TODO).
+- Deploy workflow order (private CaC "AIOps - Deploy and test", agent
+  choice within the user's list): Deploy Zabbix Agent -> Enable Demo
+  Website -> Configure Zabbix -> Claude and MCP -> CCNG -> functional test.
+  Agent first so Zabbix never sees testserver1 without an agent (an
+  "agent not available" problem would start Claude before it is
+  installed); website before the Zabbix configuration (rewrite part B: no
+  restore during the deploy).
+- Git inventory (user decision 11:47 CET): the website's public name is
+  derived from `aap_hostname` of the AAP credential (one Git inventory for
+  every target AAP), so the website job templates carry "AIOps AAP API".
+- The deployer's infra node runs `playbooks/aap-infra.yml` (catalog entry
+  `infra_repository`/`infra_ref`/`infra_playbook`, like Windows and AD).
+
 ## How CaC values reach AAP: Git-sourced inventories, manual apply for objects — 2026-12-04 11:47 CET
 
 User decisions (2026-12-04 11:47 CET, recorded in all affected repositories; not yet implemented):

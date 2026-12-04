@@ -1,16 +1,159 @@
 # AIOps self-healing demo
 
-Version **2.0.0** (lean rewrite in progress, WF4 review of 2026-12-03).
+Version **2.0.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code is kept
+read-only in [`archive/`](archive/)).
 
-Zabbix detects a problem, Event-Driven Ansible (EDA) reacts:
-- **Big Bad Button website** (`redhat.vXY.<zone>`): fixed EDA rule restores it (no AI).
-- **testserver1**: EDA starts Claude, which investigates through MCP servers
-  (Zabbix, linux-mcp, AAP) and fixes the problem through an AAP job template.
-  The Claude session is watched with Command Center NG (`ccng.vXY.<zone>`).
+Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
 
-Deployed by the AutoDeploy use case deployer: `aap-infra` (VMs and hypervisor
-side), `aap-config`, `aap-content`. Configuration lives only in the private
-companion repository `aiops-selfhealing-demo-secrets`.
+- **Big Bad Button website** (`redhat.vXY.<zone>`): someone in the audience
+  presses the button, the page content disappears (real 404). Zabbix raises
+  "Demo website content unavailable", a fixed EDA rule runs *AIOps - Restore
+  Website Content* and, after the recovery, *AIOps - Arm Demo Button*. No AI.
+- **testserver1 agent down**: Zabbix raises "Zabbix agent is not available",
+  EDA runs *AIOps - Run Claude analyse and fix*. Claude Code gets only the
+  alarm (host, trigger, event) in its prompt, investigates through three MCP
+  servers (Zabbix read-only, linux-mcp read-only, AAP) and fixes the root
+  cause by launching an existing AAP job template it picks itself (no hint,
+  no allow-list). The session is watched live with Command Center NG
+  (`ccng.vXY.<zone>`).
 
-The pre-rewrite code (1.8.1) is kept read-only in [`archive/`](archive/).
-This README is completed with the rewrite.
+## Architecture
+
+```
+            redhat.vXY  zabbix.vXY  ccng.vXY      (public DNS, Let's Encrypt,
+                 |           |          |          nginx on the hypervisor;
+                 |      Basic auth  Basic auth     zabbix/ccng behind Basic auth)
+  hypervisor ----+-----------+----------+-------------------------------------
+   nginx: website (static, /api/panic -> GitLab webhook of the fault JT)
+   libvirt network "internal" (DHCP reservations, DNS <name>.<internal domain>)
+     |-- zabbix       Zabbix 7.4 vendor appliance, configured by CaC
+     |                (webhook media type -> AAP Event Stream, Basic auth)
+     |-- tra          Claude Code, linux-mcp, Zabbix MCP, CCNG (+ Codex)
+     |-- testserver1  monitored RHEL VM (Zabbix agent 2)
+     '-- AAP VM       Event Stream -> rulebook activation -> job templates
+```
+
+Rulebook: [`extensions/eda/rulebooks/aiops.yml`](extensions/eda/rulebooks/aiops.yml).
+Webhook script (the one accepted 20-line exception to "no scripts"):
+[`playbooks/files/zabbix-event-stream.js`](playbooks/files/zabbix-event-stream.js);
+Zabbix's shipped EDA media type sends no credentials, so it cannot post to an
+authenticated Event Stream.
+
+## Playbooks
+
+| Playbook | Job template / runner | Purpose |
+|---|---|---|
+| `aap-infra.yml` | AutoDeploy deployer, infra node | VMs, reservations, registration, public DNS, certificates, vhosts, Basic auth |
+| `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
+| `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
+| `demo_website.yml` | AIOps - Enable / Disable Demo Website | Button page or placeholder, button webhook target, arming |
+| `inject_website_fault.yml` | AIOps - Simulate Website Outage | Button target: disarm, move the content aside |
+| `restore_website_content.yml` | AIOps - Restore Website Content | EDA remediation (no AI) |
+| `arm_demo_button.yml` | AIOps - Arm Demo Button | EDA action on the recovery: fresh nonce |
+| `claude-mcp.yml` | AIOps - Deploy Claude and MCP | Claude Code (pinned), Vertex AI login, guardrails, MCP servers |
+| `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
+| `functional-test.yml` | AIOps - Functional Test | Website scenario end to end (below) |
+| `destroy.yml` | AIOps - Destroy VMs | Unregister, destroy the VMs and disks |
+| `zabbix-legacy.yml` | by hand | TEMPORARY: legacy Zabbix copy as reference (see below) |
+
+Collections: [`collections/requirements.yml`](collections/requirements.yml)
+(certified first, community where no certified module exists; resolved
+through the target AAP's hub).
+
+## Deploy
+
+1. Deploy the CCNG use case to the target AAP (it provides the job template
+   *Deploy Command Center NG*).
+2. On the deploying AAP run the workflow **Deploy UseCase AIOps self-healing**
+   with `usecase_target_aap` (for example `aap27-v34`). The AutoDeploy
+   deployer runs infra (`playbooks/aap-infra.yml` of this repository, from
+   its catalog entry), AAP config and AAP content (all AAP objects of the
+   private CaC, enabled rulebook activation).
+3. On the target AAP run the workflow **AIOps - Deploy and test**:
+   Deploy Zabbix Agent -> Enable Demo Website -> Configure Zabbix -> Deploy
+   Claude and MCP -> Deploy Command Center NG (AIOps inventory, credential
+   AIOps Guest SSH, limit tra) -> Functional Test.
+   The agent runs before Zabbix knows testserver1 and the website is green
+   before its check exists, so the deploy itself starts no remediation.
+
+After a content rerun that recreates the Event Stream (new URL), run
+*AIOps - Configure Zabbix* again.
+
+## Demo
+
+- Website: *AIOps - Enable Demo Website* before the session, open
+  `https://redhat.vXY.<zone>`, press the button; *Disable* afterwards.
+- Agent down (manual, takes minutes and a model call): stop `zabbix-agent2`
+  on testserver1, watch the session in CCNG (the job output names it), the
+  job ends with Claude's report, the jobs it launched and the Zabbix
+  recovery. Watch only; do not type into the EDA-run session.
+
+## Functional test
+
+*AIOps - Functional Test* presses the button through nginx (POST of the
+armed nonce to `/api/panic`) and requires, in time: the 404, the EDA
+restore (200), the Zabbix trigger back to OK with a newer change time, a
+new button nonce (re-armed) and successful *Simulate Website Outage*,
+*Restore Website Content* and *Arm Demo Button* jobs. The agent-down
+scenario is a manual test.
+
+## Configuration as code
+
+Only code and generic examples live here; all configuration is in the
+private companion repository `aiops-selfhealing-demo-secrets`:
+
+- `aap-infra/`: VMs (names, MACs, reservations, sizes), Zabbix appliance
+  image, website and proxied frontends; read by `aap-infra.yml`.
+- `inventory/`: hosts and variables of the AAP inventory *AIOps Inventory*.
+  AAP reads them through an inventory source on that repository with
+  update on launch, so a pushed value is used by the next job without a CaC
+  apply. No vault values there (secrets live in credentials).
+- `aap-content/`: AAP objects applied by the deployer (credentials, project,
+  inventory + source, job templates, workflow, EDA objects, hub content).
+- `env_variables.yml`: plain YAML with inline vault values (vault ID `cac`)
+  for values with several readers; single-reader secrets are inline vault
+  values in their credential definitions.
+
+Values several use cases share (SSH key, DNS token, Red Hat registration,
+GitHub tokens, the target AAP token) come from the AutoDeploy private
+repository, never copied.
+
+## Credentials
+
+| Credential | Type | Used by |
+|---|---|---|
+| AIOps Hypervisor SSH | Machine (AutoDeploy key) | website, destroy |
+| AIOps Guest SSH | Machine (same key) | agent, Claude, CCNG node |
+| AIOps AAP API | Red Hat Ansible Automation Platform (deployer token) | Zabbix (Event Stream lookup), website (public name, webhook key), Claude (job list, AAP MCP), test |
+| AIOps Zabbix API | custom: Admin + read-only MCP passwords | Zabbix, Claude, test |
+| AIOps Event Stream login | custom: Basic-auth login | Zabbix webhook |
+| AIOps Claude Vertex AI | custom: project, region, ADC JSON | Claude |
+| AIOps CaC GitHub | Source Control | project of the inventory source |
+| EDA: Decision Environment Registry, Event Stream Authentication, Controller Access | native EDA types | activation |
+
+## Decisions (summary)
+
+Full list with reasons: [`design_decisions_history.md`](design_decisions_history.md).
+
+- Website scenario EDA-only; Claude only for the agent-down scenario, finds
+  the fix itself; alarm context in the prompt, never the fix.
+- Clean Zabbix 7.4 appliance configured with community.zabbix; custom
+  webhook to the authenticated Event Stream.
+- Claude watched with CCNG on the TRA, no output piping into AAP; CloudCLI
+  dropped.
+- linux-mcp from Red Hat's image (pinned digest), Zabbix MCP from the
+  pinned upstream source; no custom MCP code.
+- Native credential types first, custom only where none exists; one vault
+  (cac), inline values, secrets only in credentials.
+- Inventory values from Git (inventory source, update on launch); AAP
+  objects by deployer run.
+- Content priority: certified/validated, then community, then raw API.
+
+## Temporary
+
+- `playbooks/zabbix-legacy.yml` and `zabbix_legacy_vm` (private
+  `aap-infra/zabbix.yml`): the legacy production copy of Zabbix as
+  reference for writing the Zabbix CaC, internal network only, outgoing 443
+  blocked. Delete both once the Zabbix CaC is verified.
+
+Open items: [`TODO.md`](TODO.md).
