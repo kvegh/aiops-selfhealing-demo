@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Website jobs start without syncs — 2026-12-04 CET
+
+User decision (2026-12-04 CET): the EDA-triggered website jobs must not be
+delayed at all by syncs. Project *AIOps Self-Healing* no longer syncs on
+launch (the deployer re-syncs it on every run); the five website job
+templates use the new CaC inventory *AIOps Website* (hypervisor only, no
+inventory source). Private CaC `b41ce85` (0.6.0); details and the copied
+hypervisor values there.
+
 ## First v34 deploy: fixes — 2026-12-04 CET
 
 Fixes found by the first deploy of 2.0.x on aap27-v34 (bead bead-wd-0gnz.45.17).
@@ -23,6 +32,16 @@ Fixes found by the first deploy of 2.0.x on aap27-v34 (bead bead-wd-0gnz.45.17).
   the runs that failed at `nginx -t` were lost and nginx served no AIOps
   vhosts (TLS "unrecognized name"). Open: a failed `nginx -t` still loses the
   reload until a vhost changes again. Agent choice.
+  reload until a vhost changes again. Agent choice.
+- 19:52 — `zabbix-config.yml` replaces the appliance's Admin password as the
+  play's last API call and uses the password that works now (`6f3a20c`).
+  Why: Zabbix ends the session on the change; `meta: reset_connection` does
+  nothing for httpapi and community.zabbix 4.3.0 fails with `'auth'` on its
+  re-login path. Agent choice (community module kept, no raw API).
+- 20:00 — `claude-mcp.yml`: the delegated Zabbix token task logs in with
+  `zabbix_mcp_user` (host var of zabbix) (`92b9d62`). Why: connection vars of
+  a delegated task are templated as the delegated host, which does not see
+  tra's group var `claude_zabbix_host`. Agent choice.
 
 ## WF4 review decisions, row by row — 2026-12-03/04 CET
 

@@ -116,6 +116,12 @@ private companion repository `aiops-selfhealing-demo-secrets`:
   AAP reads them through an inventory source on that repository with
   update on launch, so a pushed value is used by the next job without a CaC
   apply. No vault values there (secrets live in credentials).
+- Website job templates (Enable/Disable, Simulate Website Outage, Restore
+  Website Content, Arm Demo Button) start without any sync: they use the
+  small CaC inventory *AIOps Website* (hypervisor only, no inventory
+  source), and the project *AIOps Self-Healing* does not sync on launch.
+  The deployer re-syncs the project on every run; after pushing playbook
+  changes run the deployer or sync the project by hand.
 - `aap-content/`: AAP objects applied by the deployer (credentials, project,
   inventory + source, job templates, workflow, EDA objects, hub content).
 - `env_variables.yml`: plain YAML with inline vault values (vault ID `cac`)
