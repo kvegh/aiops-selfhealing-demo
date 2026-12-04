@@ -58,7 +58,15 @@ authenticated Event Stream.
 
 Collections: [`collections/requirements.yml`](collections/requirements.yml)
 (certified first, community where no certified module exists; resolved
-through the target AAP's hub).
+through the target AAP's hub). containers.podman comes from Galaxy: it is
+not Red Hat certified.
+
+Website vhost on the hypervisor (`templates/website-vhost.conf.j2`): two
+nginx shared memory zones, `<site>_panic` (rate limit of `/api/panic`) and
+`<site>_cache` (the round's webhook answer, in `/var/cache/nginx/<site>`,
+created by `aap-infra.yml` because the RHEL nginx package ships no
+`/var/cache/nginx`). nginx is reloaded by handlers after `nginx -t`; if a
+run fails at `nginx -t`, the next run only reloads when a vhost changes.
 
 ## Deploy
 

@@ -1,5 +1,29 @@
 # Design decisions history
 
+## First v34 deploy: fixes — 2026-12-04 CET
+
+Fixes found by the first deploy of 2.0.x on aap27-v34 (bead bead-wd-0gnz.45.17).
+
+- 19:20 — containers.podman from Galaxy, pinned 1.21.2 (`bbca191`, private
+  `f7541dd`). Why: it is not Red Hat certified (not in certified content on
+  console.redhat.com; the hub sync of the certified remote failed with 'Not
+  Found'); priority certified > community > raw. User decision "community
+  then" (2026-12-04); the pin 1.21.2 (latest on Galaxy) is an agent choice.
+- 19:29 — Website vhost: rate-limit zone `<site>_panic` and cache zone
+  `<site>_cache` (`f04e046`). Why: nginx refuses one shared memory zone name
+  for both `limit_req_zone` and `proxy_cache_path keys_zone` ("already
+  declared for a different use"). Agent choice (names).
+- 19:32 — `aap-infra.yml` creates `/var/cache/nginx/<site>` (nginx owner,
+  0750, `httpd_cache_t`) (`cce485a`). Why: nginx creates only the last level
+  of a cache path and the RHEL package ships no `/var/cache/nginx`; mode and
+  label as the 1.8.1 docs (`archive/docs/07-audience-website-demo.md`).
+  Agent choice.
+- 19:35 — Vhost header comment naming the two zones (`f6ccec8`). Why: also
+  needed to change the rendered file once, because the reload handlers of
+  the runs that failed at `nginx -t` were lost and nginx served no AIOps
+  vhosts (TLS "unrecognized name"). Open: a failed `nginx -t` still loses the
+  reload until a vhost changes again. Agent choice.
+
 ## WF4 review decisions, row by row — 2026-12-03/04 CET
 
 Recorded 2026-12-04 CET from the review record `aiops-analysis/10-decisions.md`

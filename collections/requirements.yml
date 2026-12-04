@@ -16,6 +16,10 @@ collections:
   - name: redhat.rhel_system_roles  # rhc, firewall
     version: 1.120.5
   # Community: no certified content for these modules.
+  # containers.podman: community/Galaxy because it is not Red Hat certified
+  # (checked 2026-12-04: not in certified content, the hub sync of the
+  # certified remote failed with 'Not Found'); priority certified > community
+  # > raw. User decision "community then" (2026-12-04).
   - name: containers.podman         # MCP images (claude-mcp.yml)
     version: 1.21.2
   - name: community.zabbix          # Zabbix CaC (tested against Zabbix 7.4)
