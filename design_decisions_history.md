@@ -1,5 +1,23 @@
 # Design decisions history
 
+## How CaC values reach AAP: Git-sourced inventories, manual apply for objects — 2026-12-04 11:47 CET
+
+User decisions (2026-12-04 11:47 CET, recorded in all affected repositories; not yet implemented):
+- Format: configuration as plain YAML; each sensitive value as an inline
+  `!vault` value (vault IDs unchanged); secrets only in credentials, never in
+  inventory variables.
+- Inventory values that jobs read come from AAP inventories with a Git source
+  on the private repository and "update on launch", so jobs always use current
+  Git values without an apply. These values move into standard Ansible
+  inventory files.
+- AAP objects (job templates, credentials, projects, EDA objects) keep coming
+  from a manual CaC apply / deployer run for now; no webhook.
+- Prerequisite: state written by jobs leaves the Git-sourced inventories
+  (bead-wd-0gnz.50).
+Alternatives considered: manual apply only (drift until someone applies),
+webhook-triggered apply. Research: CoP aap_configuration_template, Red Hat
+"controller config as code pipeline" blog, AAP 2.7 docs (local notes).
+
 ## Temporary zabbix-legacy downloads its image — 2026-12-04
 
 User decision (2026-12-04 CET): the legacy production-copy image is no
