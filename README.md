@@ -78,6 +78,8 @@ run fails at `nginx -t`, the next run only reloads when a vhost changes.
    its catalog entry), AAP config and AAP content (all AAP objects of the
    private CaC, enabled rulebook activation).
 3. On the target AAP run the workflow **AIOps - Deploy and test**:
+   sync block (Project Sync of *AIOps Self-Healing* and *AIOps CaC*,
+   Inventory Source Sync of *AIOps Inventory from Git*, in parallel) ->
    Deploy Zabbix Agent -> Enable Demo Website -> Configure Zabbix -> Deploy
    Claude and MCP -> Deploy Command Center NG (AIOps inventory, credential
    AIOps Guest SSH, limit tra) -> Functional Test.
@@ -113,7 +115,7 @@ private companion repository `aiops-selfhealing-demo-secrets`:
 - `aap-infra/`: VMs (names, MACs, reservations, sizes), Zabbix appliance
   image, website and proxied frontends; read by `aap-infra.yml`.
 - `inventory/`: hosts and variables of the AAP inventory *AIOps Inventory*.
-  AAP reads them through an inventory source on that repository with
+  AAP reads them through the inventory source *AIOps Inventory from Git* with
   update on launch, so a pushed value is used by the next job without a CaC
   apply. No vault values there (secrets live in credentials).
 - Website job templates (Enable/Disable, Simulate Website Outage, Restore

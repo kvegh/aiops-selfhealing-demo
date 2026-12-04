@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Sync block at the start of "AIOps - Deploy and test" — 2026-12-04 CET
+
+User decision (2026-12-04 CET): the workflow starts with native Project Sync
+nodes (AIOps Self-Healing, AIOps CaC) and an Inventory Source Sync node, in
+parallel; then the job template nodes. Agent choice: the inventory source is
+renamed "AIOps Inventory from Git" (unambiguous node lookup by name).
+Private CaC `f8865ef` (0.7.0).
+
 ## Website jobs start without syncs — 2026-12-04 CET
 
 User decision (2026-12-04 CET): the EDA-triggered website jobs must not be
