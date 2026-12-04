@@ -24,6 +24,8 @@
 #      vendor appliance), tra and testserver1 (RHEL image: host name,
 #      automation account, no cloud-init), each with its reservation's MAC;
 #   2. RHEL VMs: Red Hat registration, root filesystem grown to the disk;
+#      tra: trusts the AutoDeploy CA and reaches the AAP MCP server (8448)
+#      on the AAP VM;
 #   3. public DNS: one A record per name (redhat, zabbix, ccng .vXY);
 #   4. hypervisor: website files (switched off), certificates (the Let's
 #      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
@@ -83,6 +85,7 @@
         aiops_ssh_port: "{{ shared.host_ssh_internal_port }}"
         aiops_user: "{{ shared.host_automation_user }}"
         aiops_user_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
+        aiops_ca_cert: "{{ shared.autodeploy_ca_cert }}"
       vars:
         shared: >-
           {{ (autodeploy_inventory_file.controller_inventories
@@ -314,6 +317,42 @@
         resizefs: true
       vars:
         root: "{{ hostvars['localhost'].aiops_infra_rhel_root }}"
+
+# The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
+# publishes 443), with a certificate of the AutoDeploy CA for the AAP's public
+# name. So the TRA trusts that CA and resolves the public name to the AAP VM's
+# internal address (DNS name of its reservation, <VM name>.<domain>). Public
+# name: same rule as the AutoDeploy use case catalog (usecase_target_aap_fqdn).
+- name: Let the TRA reach the target AAP's MCP server
+  hosts: tra
+  gather_facts: false
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+    aap_fqdn: "{{ usecase_target_aap | replace('-', '.', 1) }}.{{ infra.aiops_dns_zone }}"
+  handlers:
+    - name: Rebuild the CA trust
+      ansible.builtin.command: update-ca-trust extract
+      changed_when: true
+  tasks:
+    # Path also in templates/claude-user-settings.json.j2 (NODE_EXTRA_CA_CERTS).
+    - name: Trust the AutoDeploy CA
+      ansible.builtin.copy:
+        content: "{{ infra.aiops_ca_cert }}"
+        dest: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
+        mode: "0644"
+      notify: Rebuild the CA trust
+
+    - name: Resolve the AAP VM's internal address
+      ansible.builtin.getent:
+        database: hosts
+        key: "{{ usecase_target_aap }}.{{ infra.aiops_net.domain }}"
+
+    - name: Resolve the AAP's public name to the AAP VM
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '\s{{ aap_fqdn | regex_escape }}$'
+        line: "{{ ansible_facts.getent_hosts | list | first }} {{ aap_fqdn }}"
 
 # Lean AutoDeploy pattern (11-dns-record-publish.yml): GoDaddy v3 API with
 # ansible.builtin.uri (no maintained collection has a GoDaddy module), write

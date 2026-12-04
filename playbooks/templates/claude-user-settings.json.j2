@@ -1,9 +1,11 @@
+{# NODE_EXTRA_CA_CERTS: the AutoDeploy CA of the AAP MCP server's certificate (installed by aap-infra.yml), added explicitly to Claude Code's CA list. #}
 {{ {
   'env': {
     'CLAUDE_CODE_USE_VERTEX': '1',
     'ANTHROPIC_VERTEX_PROJECT_ID': claude_vertex_project_id,
     'CLOUD_ML_REGION': claude_vertex_region,
-    'DISABLE_AUTOUPDATER': '1'
+    'DISABLE_AUTOUPDATER': '1',
+    'NODE_EXTRA_CA_CERTS': '/etc/pki/ca-trust/source/anchors/autodeploy-ca.crt'
   },
   'model': claude_model,
   'enableAllProjectMcpServers': true
