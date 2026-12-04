@@ -33,6 +33,12 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
      '-- AAP VM       Event Stream -> rulebook activation -> job templates
 ```
 
+The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
+publishes 443), with an AutoDeploy CA certificate for the AAP's public name.
+`aap-infra.yml` therefore makes the TRA trust the AutoDeploy CA and resolve
+the AAP's public name to the AAP VM's internal address (`/etc/hosts`);
+Claude Code gets the CA through `NODE_EXTRA_CA_CERTS` in its user settings.
+
 Rulebook: [`extensions/eda/rulebooks/aiops.yml`](extensions/eda/rulebooks/aiops.yml).
 Webhook script (the one accepted 20-line exception to "no scripts"):
 [`playbooks/files/zabbix-event-stream.js`](playbooks/files/zabbix-event-stream.js);

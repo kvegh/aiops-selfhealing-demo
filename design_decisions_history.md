@@ -50,6 +50,17 @@ Fixes found by the first deploy of 2.0.x on aap27-v34 (bead bead-wd-0gnz.45.17).
   `zabbix_mcp_user` (host var of zabbix) (`92b9d62`). Why: connection vars of
   a delegated task are templated as the delegated host, which does not see
   tra's group var `claude_zabbix_host`. Agent choice.
+- 20:35 — The TRA reaches the AAP MCP server on the AAP VM (`c8f718d`).
+  Why: `claude mcp list` failed with ECONNREFUSED on
+  `https://aap27.v34.supercorp.at:8448/mcp`: the public name points at the
+  hypervisor, which publishes only 443; the MCP certificate is from the
+  AutoDeploy CA. `aap-infra.yml` (deployer infra, knows the CA and the
+  internal domain) installs the AutoDeploy CA on the TRA and maps the AAP's
+  public name to its VM address (DNS name of the reservation,
+  `<VM name>.<domain>`, resolved on the TRA); Claude Code gets
+  `NODE_EXTRA_CA_CERTS`. The 1.8.1 code used the AAP address plus the CA too
+  (`archive/docs/01-aap-mcp.md`). Agent choice (no public MCP route, no
+  verification off).
 
 ## WF4 review decisions, row by row — 2026-12-03/04 CET
 
