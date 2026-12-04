@@ -12,9 +12,10 @@
 #     playbooks/aap-infra.yml
 #
 # Configuration: aap-infra/*.yml of the -secrets checkout (plain; the VMs
-# with their DHCP reservations) and its env_variables.yml (vault ID cac, the
-# Basic-auth file). The AutoDeploy private checkout is the shared storage of
-# values several use cases need (no copies here): from its inventory file the
+# with their DHCP reservations) and its env_variables.yml (plain YAML with
+# inline vault values, vault ID cac: the Basic-auth file). The AutoDeploy
+# private checkout is the shared storage of values several use cases need
+# (no copies here): from its inventory file the
 # internal network (address, DNS domain), the DNS zone and TTL, the public
 # address and the automation account with its keys; from its vault the SSH
 # key, the GoDaddy token and the Red Hat activation key. Then:
@@ -296,7 +297,8 @@
     # the partition already fills the disk.
     - name: Grow the root partition to the end of the disk
       ansible.builtin.command:
-        argv: [growpart, "{{ root.disk }}", "{{ root.partition }}"]
+        # noqa below: ansible-lint renders root as a string, where .partition is a method.
+        argv: [growpart, "{{ root.disk }}", "{{ root.partition }}"]  # noqa: jinja[invalid]
       vars:
         root: "{{ hostvars['localhost'].aiops_infra_rhel_root }}"
       register: aiops_growpart

@@ -1,0 +1,157 @@
+---
+# Functional test of the AIOps demo (job template "AIOps - Functional Test",
+# last node of "AIOps - Deploy and test"). Runs the website scenario end to
+# end through the real path, like one person in the audience:
+#   1. the website serves content.html (200), the button is armed and the
+#      Zabbix trigger "Demo website content unavailable" is OK;
+#   2. press the Big Bad Button: POST the armed nonce to /api/panic (nginx ->
+#      GitLab webhook -> "AIOps - Simulate Website Outage");
+#   3. the content goes away (404), Zabbix raises the problem, EDA runs
+#      "AIOps - Restore Website Content", the content is back (200);
+#   4. the trigger is OK again and changed during the test, and EDA re-armed
+#      the button with a new nonce ("AIOps - Arm Demo Button");
+#   5. the three AAP jobs of the round succeeded.
+# Fails on the first step that does not happen in time.
+#
+# Not automated: the agent-down scenario (Claude), which takes minutes and a
+# model call; run it by hand (README, "Demo").
+#
+# Needs an enabled website ("AIOps - Enable Demo Website") and the running
+# EDA activation. Inventory "AIOps Inventory" (website_hostname of host
+# hypervisor, Zabbix host and read-only user of host zabbix); credentials
+# "AIOps AAP API" (aap_hostname, job list) and "AIOps Zabbix API"
+# (zabbix_mcp_password: the read-only user is enough to read the trigger).
+
+- name: Functional test of the website scenario
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    website_url: "https://{{ hostvars['hypervisor']['website_hostname'] }}"
+    zabbix_api: "http://{{ hostvars['zabbix']['ansible_host'] }}/api_jsonrpc.php"
+    zabbix_trigger: "Demo website content unavailable: {{ hostvars['hypervisor']['website_hostname'] }}"
+    # Polls 5 s apart: up to 5 min per step (EDA job start and project or
+    # inventory updates on launch included).
+    test_retries: 60
+    test_delay: 5
+  tasks:
+    - name: Check that the website serves its content
+      ansible.builtin.uri:
+        url: "{{ website_url }}/content.html"
+        timeout: 10
+
+    - name: Read the button's nonce (the button is armed)
+      ansible.builtin.uri:
+        url: "{{ website_url }}/armed"
+        return_content: true
+        timeout: 10
+      register: test_armed
+
+    - name: Log in to Zabbix as the read-only user
+      ansible.builtin.uri:
+        url: "{{ zabbix_api }}"
+        method: POST
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          method: user.login
+          params: {username: "{{ hostvars['zabbix']['zabbix_mcp_user'] }}", password: "{{ zabbix_mcp_password }}"}
+          id: 1
+      register: test_zabbix_login
+      failed_when: test_zabbix_login.json.result is not defined
+      no_log: true
+
+    # community.zabbix has no read module for triggers.
+    - name: Check that the website trigger is OK
+      ansible.builtin.uri: &trigger_get
+        url: "{{ zabbix_api }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ test_zabbix_login.json.result }}"
+        body_format: json
+        body:
+          jsonrpc: "2.0"
+          method: trigger.get
+          params:
+            filter: {description: "{{ zabbix_trigger }}"}
+            output: [triggerid, value, lastchange]
+          id: 1
+      register: test_trigger_before
+      failed_when: test_trigger_before.json.result | length != 1 or test_trigger_before.json.result[0].value != '0'
+
+    - name: Press the Big Bad Button
+      ansible.builtin.uri:
+        url: "{{ website_url }}/api/panic"
+        method: POST
+        body_format: json
+        body: {nonce: "{{ test_armed.content | trim }}"}
+        status_code: [200, 201, 202]
+        timeout: 15
+      register: test_press
+
+    - name: Wait for the outage (content gone)
+      ansible.builtin.uri:
+        url: "{{ website_url }}/content.html"
+        status_code: [200, 404]
+        timeout: 10
+      register: test_outage
+      until: test_outage.status == 404
+      # Short polls: the outage lasts only until the EDA restore.
+      retries: 150
+      delay: 2
+
+    - name: Wait for the EDA restore (content back)
+      ansible.builtin.uri:
+        url: "{{ website_url }}/content.html"
+        status_code: [200, 404]
+        timeout: 10
+      register: test_restore
+      until: test_restore.status == 200
+      retries: "{{ test_retries }}"
+      delay: "{{ test_delay }}"
+
+    # lastchange moves on every problem and recovery: a later value proves
+    # that Zabbix saw the outage, not only that the content came back.
+    - name: Wait for the Zabbix recovery
+      ansible.builtin.uri: *trigger_get
+      register: test_trigger_after
+      until: >-
+        test_trigger_after.json.result[0].value == '0' and
+        test_trigger_after.json.result[0].lastchange | int > test_trigger_before.json.result[0].lastchange | int
+      retries: "{{ test_retries }}"
+      delay: "{{ test_delay }}"
+
+    - name: Wait until EDA re-armed the button with a new nonce
+      ansible.builtin.uri:
+        url: "{{ website_url }}/armed"
+        status_code: [200, 404]
+        return_content: true
+        timeout: 10
+      register: test_rearmed
+      until: test_rearmed.status == 200 and test_rearmed.content | trim != test_armed.content | trim
+      retries: "{{ test_retries }}"
+      delay: "{{ test_delay }}"
+
+    # Arm Demo Button may still be finishing after it wrote the nonce.
+    - name: Wait until the round's three jobs succeeded
+      ansible.controller.job_list:
+        query:
+          id__gt: "{{ awx_job_id }}"
+      register: test_jobs
+      until: >-
+        test_jobs.results | selectattr('status', 'equalto', 'successful') | map(attribute='name')
+        | intersect(test_round_jobs) | length == test_round_jobs | length
+      retries: 24
+      delay: "{{ test_delay }}"
+      vars:
+        test_round_jobs:
+          - AIOps - Simulate Website Outage
+          - AIOps - Restore Website Content
+          - AIOps - Arm Demo Button
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          PASS: button press -> outage -> Zabbix problem -> EDA restore -> recovery -> re-armed
+          ({{ test_jobs.results | map(attribute='name') | zip(test_jobs.results | map(attribute='status'))
+          | map('join', ': ') | join(', ') }})

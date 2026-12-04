@@ -18,7 +18,8 @@
 # copy is kept anywhere. Needs the Red Hat Ansible Automation Platform
 # credential (CONTROLLER_HOST and login for ansible.controller).
 #
-# Host variables (AAP inventory): website_hostname, website_root.
+# Host variables (AAP inventory from the CaC Git source): website_hostname
+# (needs aap_hostname of the AAP credential), website_root.
 
 - name: Switch the demo website on or off
   hosts: hypervisor
