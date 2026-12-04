@@ -1,5 +1,185 @@
 # Design decisions history
 
+## WF4 review decisions, row by row — 2026-12-03/04 CET
+
+Recorded 2026-12-04 CET from the review record `aiops-analysis/10-decisions.md`
+(local, not in Git; bead bead-wd-0gnz.45.15). Every row is a user decision
+(times = the user's message, CET) unless marked otherwise. This completes the
+summary in "Lean rewrite (2.0.0)" (`76769b2`); rows that already have their own
+entry are referenced. Public rewrite commits: `3280a2c` (Zabbix CaC, agent,
+webhook, rulebook), `a07430e` (Claude/MCP), `73583dc` (infra, zabbix-legacy,
+website), `53ca66f`/`d10c6e3` (test, requirements, TODO). Private CaC:
+aiops-selfhealing-demo-secrets. "Not implemented" = no commit yet.
+
+Demo behaviour
+- 2026-12-03 13:55 — Website fault (Big Bad Button) stays EDA-only, like
+  production: a fixed rulebook rule runs Restore Website Content, no AI. Claude
+  is used for the separate agent-down scenario. Implemented in `3280a2c`
+  (rulebook) and `73583dc`.
+- 13:57 — Claude's freedom: no hint, no allow-list; the prompt does not name
+  the fix and the single-JT hook goes; Claude finds the existing job template
+  itself. Reason (user): it finds it every time. `a07430e`.
+- 21:34 — Alarm context reaches Claude only through its prompt at run time
+  (which alarm/host), never the fix. `a07430e`.
+- 14:00 — Guardrail on Claude's AAP permissions (RBAC restriction of its user):
+  not part of this demo yet, kept as a later idea. Not implemented.
+
+Watching Claude sessions
+- 14:00 — Claude's output is not pulled into the AAP job output: no polling,
+  no wrapper script; running sessions are watched by attaching. The row also
+  named claude.supercorp.at as a watcher (superseded at 14:04).
+- 14:02 — CloudCLI (claude.supercorp.at) stays in scope as watch path;
+  workspace CLAUDE.md section 7 changed (piping into AAP not required yet).
+  Superseded at 14:04.
+- 14:04 — CloudCLI dropped and marked legacy; CCNG is the only watcher. Old
+  CloudCLI/Codex code is not carried into the rewrite (archived in `76769b2`).
+  CLAUDE.md section 7 updated (workspace file, not in this repository).
+- 14:06 — No claude.vXY (CloudCLI) deployment; prod claude.supercorp.at stays
+  legacy until prod is redeployed. Each test environment gets
+  ccng.vXY.supercorp.at on its TRA VM (tra.vXY), watching the local Claude/Codex
+  sessions (CCNG's local-only rule); prod does not monitor test sessions.
+  `a07430e` (named session), `73583dc` (ccng.vXY name and vhost).
+- 14:14 — CCNG's deployment playbook (command-center-ng `ansible/`, not the
+  app) is reviewed and leaned within WF4 because the demo needs CCNG on
+  tra.vXY; pattern stays public playbook + example vars, CaC in
+  command-center-ng-secrets. Implemented in command-center-ng `a005e20`
+  (2.0.0-beta) and command-center-ng-secrets `2aabd55`.
+- 21:36 — Codex is installed on the test TRA too (full CCNG incl.
+  Coordinator); login restored from a vault-encrypted snapshot during deploy
+  (pattern of assistant-team's native_auth_vault_restore). Open at the time:
+  snapshot source and refresh-token sharing — resolved 2026-12-04 17:31 CET in
+  command-center-ng-secrets `4214388` (workstation login, shared tokens).
+- 21:36 — Codex is a CCNG prerequisite (Coordinator needs it), so the CCNG
+  playbook installs Codex and restores its login, not the AIOps code.
+- 21:39 — Each deployment keeps its own vault-encrypted Codex login in its own
+  -secrets repository (CCNG: command-center-ng-secrets); no shared storage.
+- 21:41 — ccng.vXY protected by Basic auth like zabbix.vXY, CCNG's own login on
+  top. `73583dc` (proxy vhost).
+- 22:46 — The lean CCNG deploy playbook goes only into 2.0.0-beta; the 1.x
+  line (main) stays; CCNG CaC on command-center-ng-secrets main.
+- 2026-12-04 11:24 — CCNG first-login password not deployed (the new CCNG
+  enforces setting it at first login); old `command_center_first_password_setup`
+  dropped, superseding the earlier "unattended password via custom credential"
+  recommendation for CCNG; rest of the runtime blob becomes plain CaC values;
+  per-instance entries aap27-test-16/17 replaced by tra.vXY settings.
+  command-center-ng-secrets `2aabd55`.
+- 11:25 — In this work only the CCNG Ansible deployment is rewritten; the
+  CCNG application code is out of scope.
+
+Zabbix
+- 2026-12-03 14:21 — New Zabbix VM from the vendor's clean appliance (7.4.16),
+  fully configured by CaC; Zabbix deployed within the AIOps repo pair, config
+  in its own section of the AIOps CaC; production-copy clean-up code dropped.
+  Corrected at 14:26: the legacy production copy is downloaded and started as
+  zabbix-legacy.internal on 192.168.42.0/24 only (DHCP, not public) as
+  reference for writing the CaC; the new Zabbix is public as
+  zabbix.vXY.supercorp.at (DNS, certificate, vhost, Basic auth). Private
+  `fc17851` (see its entry there), public `73583dc`, `3280a2c`.
+- 14:28 — Zabbix CaC uses community.zabbix. New content priority from now on:
+  Red Hat Certified and Validated first, then community collections, then raw
+  API calls. `3280a2c`, `53ca66f`; private `52ebc2f`.
+- 16:04 — Keep the custom JS webhook (20 lines, Basic auth to the AAP Event
+  Stream). Reason verified: Zabbix's shipped Event-Driven Ansible media type
+  sends no credentials, also in 8.0.0 (release/8.0
+  media_event_driven_ansible.yaml, only a Content-Type header, lines 183-191),
+  so it cannot post to authenticated Event Streams. User confirmed: stay on
+  Zabbix 7.4 with the custom webhook. `3280a2c`
+  (`playbooks/files/zabbix-event-stream.js`).
+- 21:50 — Legacy Zabbix safety (replaces "stop zabbix-server"): zabbix-legacy
+  runs normally; one libvirt network filter on its interface, from first
+  boot, blocks all outgoing TCP 443 so it cannot reach any AAP or HTTPS
+  webhook; 80/mail deliberately not blocked (user: 443 is enough). `73583dc`.
+- 2026-12-04 07:41 — Legacy image download moves from AutoDeploy into the
+  temporary zabbix-legacy playbook: see "Temporary zabbix-legacy downloads
+  its image" (`5453380`).
+
+MCP servers and Claude host
+- 2026-12-03 16:07 — Custom code must live in the AIOps repository. Finding:
+  the old code built the unmodified upstream repositories
+  (rhel-lightspeed/linux-mcp-server, initMAX/zabbix-mcp-server) at pinned
+  commits, so no custom MCP code exists. Use upstream sources/images pinned;
+  any future local change goes into this repository, never cloned from
+  elsewhere at run time. `a07430e`.
+- 16:21 — linux-mcp installed the way Red Hat documents ("Using the MCP server
+  for RHEL": Podman container image, or local uv install); no source build.
+  Refined by recommendation 21:58 (RPM on RHEL 9.9+/10.3+, else Red Hat
+  image). `a07430e`: image pinned by digest (TRA image older than 9.9).
+
+Infrastructure
+- 13:51 — Public DNS (rows 8a/8b): one A record + one resolution wait; all 8b
+  extras dropped (3-type pre-read, read-back, NS discovery, per-authority
+  polling, dead delete playbook, 229 filter lines). Reuse the lean pattern of
+  AutoDeploy `playbooks/11-dns-record-publish.yml` (GoDaddy via `uri`, write +
+  wait). `73583dc`.
+- 14:27 — Website stays an nginx vhost directly on the hypervisor, no website
+  VM (user: this is a demo environment). `73583dc`.
+- 21:07 — Infra scope: permanent VMs zabbix (clean appliance), TRA (Claude, MCP
+  servers, CCNG), testserver1; zabbix-legacy.internal only through a
+  temporary playbook, dropped after the rewrite; plus hypervisor-side infra
+  (list in the review chat). `73583dc`; deletion of zabbix-legacy in TODO.md.
+- 21:34 — Reuse the Let's Encrypt account AutoDeploy registered on the
+  hypervisor; no new terms acceptance. `73583dc`.
+- 22:51 — VM definitions and DHCP reservations move into the AIOps CaC: see
+  "VM reservations from the AIOps infra config" (`90f8845`).
+- 2026-12-04 16:51 / 17:13 — Split DNS on the hypervisor (NetworkManager +
+  dnsmasq, unique AAP names aap27-vXY): decided and implemented in AutoDeploy
+  (its history, 0.11.0). Here still open: the proxied frontends use VM
+  addresses until switched to names (TODO.md).
+
+Secrets and CaC
+- 2026-12-03 16:36 — Encrypted `myvars` in this public repository: values move
+  to the private CaC, myvars is deleted, the website playbooks read the CaC;
+  Git history left as is. Rewrite playbooks no longer load it (`73583dc`);
+  the file still exists as `archive/myvars` in the read-only archive
+  (`76769b2`); its key is kept in the private CaC until rotation.
+- 21:03 — Secrets delivery like the Windows use case: native AAP credential
+  types where AAP has one (Machine, AAP, source control), custom types only
+  where none exists (Zabbix API, Event Stream login, Vertex/Claude); values
+  from the private cac vault, one vault only. Private CaC (`7ace329`,
+  `f176f62`, `63b5d44`).
+- 22:01 — Secret rotation is not part of the rewrite (later, separate step);
+  values move unchanged. TODO.md (`d10c6e3`).
+- 2026-12-04 11:28 — Inline vault migration only for already reviewed
+  deployment projects: AutoDeploy (secrets repo), Disconnected Windows
+  patching, Active Directory, AIOps, CCNG deployment; the others
+  (assistant-team, automation-orchestrator, RHEL-sniperpatching,
+  intelligent-assistant, RHEL-ConfigAsCode, Elastic) at their reviews. AIOps:
+  private `5443ce6`.
+- 11:47 — How CaC values reach AAP: see its own entry (implemented `53ca66f`,
+  private `5443ce6`).
+- 11:55 — Job-written state leaves AutoDeploy's Inventory 10: AutoDeploy only,
+  see its history.
+- 16:39 — Removing objects from CaC: future way B (a job deletes absent-marked
+  objects, verifies, removes the entries from Git); until then set absent, run
+  the job, delete the entry by hand. TODO.md, bead created.
+- 16:40 — Not sensitive, plain YAML: Red Hat subscription org ID and client ID,
+  Vertex project ID, registry and Zabbix user names; their secret counterparts
+  (activation key, client secret, Google login file, passwords) stay inline
+  `!vault`. AIOps: private `5443ce6`.
+
+Process
+- 2026-12-03 21:05 — Presenter extras (Zabbix map icons, AAP jobs dashboard
+  JS) dropped from the rewrite; nice-to-have TODO (TODO.md + deferred Beads
+  task). `d10c6e3`.
+- 21:58 — Task-level recommendations 1, 2, 4-14 (`15-open-decisions.md`,
+  local) accepted as recommended: button proxy include written by the website
+  job; infra registers VMs with the rhc role, destroy unregisters; Zabbix CaC
+  as AAP job after content; one action on host group AIOps Demo; short agent
+  timeout from the legacy value; read-only Zabbix MCP user (vaulted); no
+  monitoring toggle; curl --resolve health check; always arm on Enable;
+  linux-mcp via Red Hat RPM on RHEL 9.9+/10.3+ else Red Hat image; claude -p
+  with a saved named session as CCNG account; CCNG JT without own
+  inventory/credential inside the AIOps workflow; ccng.vXY frontend built by
+  AIOps infra. Implemented across `3280a2c`, `a07430e`, `73583dc`; CCNG JT in
+  command-center-ng-secrets `2aabd55`. Recommendation 3 (stop zabbix-server in
+  the legacy copy) was replaced by the 21:50 decision (443 block).
+- 22:20 — Major versions: AIOps stays 2.0.0 (agent choice, accepted by the user
+  to avoid rework); MAJOR bumps are user decisions from now on.
+- 2026-12-04 17:10 — Order of work: finish the AIOps rewrite first (incl. the
+  CCNG deployment rewrite, inline vault and Git-sourced inventory values),
+  then the first AIOps deploy on v34 and the functional test. First deploy:
+  not recorded yet.
+
 ## Integration: functional test, requirements, deploy order, Git inventory — 2026-12-04 CET
 
 Implementation `53ca66f` (private CaC `5443ce6`, AutoDeploy catalog `34570de`),
