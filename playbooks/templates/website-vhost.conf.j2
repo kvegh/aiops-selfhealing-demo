@@ -9,6 +9,8 @@
 # The webhook target (job template id and key) exists only after the AAP
 # content is applied, so the job "AIOps - Enable Demo Website" writes it into
 # the include of /api/panic; until then the location has no upstream.
+# Shared memory zones: <zone>_panic rate-limits /api/panic, <zone>_cache keeps
+# the round's webhook answer (nginx needs distinct names for the two uses).
 limit_req_zone $binary_remote_addr zone={{ website_zone }}_panic:10m rate={{ website_panic_rate }};
 proxy_cache_path /var/cache/nginx/{{ website_zone }} levels=1:2 keys_zone={{ website_zone }}_cache:1m
     inactive=1h max_size=10m use_temp_path=off;
