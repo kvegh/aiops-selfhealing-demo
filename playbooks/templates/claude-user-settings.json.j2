@@ -1,4 +1,5 @@
-{# NODE_EXTRA_CA_CERTS: the AutoDeploy CA of the AAP MCP server's certificate (installed by aap-infra.yml), added explicitly to Claude Code's CA list. #}
+{# NODE_EXTRA_CA_CERTS: the AutoDeploy CA of the AAP MCP server's certificate (installed by aap-infra.yml), added explicitly to Claude Code's CA list.
+   permissions: here, not in the workspace's .claude/settings.json, because Claude Code ignores permissions.allow of an untrusted workspace (no trust dialog in headless runs); user settings are always read. #}
 {{ {
   'env': {
     'CLAUDE_CODE_USE_VERTEX': '1',
@@ -8,5 +9,23 @@
     'NODE_EXTRA_CA_CERTS': '/etc/pki/ca-trust/source/anchors/autodeploy-ca.crt'
   },
   'model': claude_model,
+  'permissions': {
+    'defaultMode': 'dontAsk',
+    'allow': [
+      'mcp__linux-mcp',
+      'mcp__zabbix',
+      'mcp__aap-mcp__job_templates_list',
+      'mcp__aap-mcp__job_templates_retrieve',
+      'mcp__aap-mcp__job_templates_launch_retrieve',
+      'mcp__aap-mcp__job_templates_launch_create',
+      'mcp__aap-mcp__jobs_list',
+      'mcp__aap-mcp__jobs_retrieve',
+      'mcp__aap-mcp__jobs_job_events_list',
+      'mcp__aap-mcp__jobs_stdout_retrieve',
+      'mcp__aap-mcp__hosts_list',
+      'mcp__aap-mcp__inventories_list'
+    ],
+    'deny': ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']
+  },
   'enableAllProjectMcpServers': true
 } | to_nice_json }}

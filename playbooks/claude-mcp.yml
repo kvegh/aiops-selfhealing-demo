@@ -3,9 +3,12 @@
 #
 # One agent account runs everything: the EDA-launched analyse-and-fix job and
 # Command Center NG (CCNG), which shows that account's saved sessions. So the
-# workspace holds all of Claude's configuration (CLAUDE.md, .mcp.json,
-# .claude/settings.json) and a session continued in CCNG has the same tools
-# and limits as the AAP run.
+# workspace (CLAUDE.md, .mcp.json) and the account's user settings (provider,
+# model, permissions; ~/.claude/settings.json) hold all of Claude's
+# configuration and a session continued in CCNG has the same tools and limits
+# as the AAP run. Permissions are not in the workspace's settings: Claude Code
+# ignores their allow rules in an untrusted workspace (headless runs never
+# show the trust dialog).
 #
 # MCP servers (stdio containers run by the agent account, AAP MCP over HTTPS):
 # - linux-mcp: Red Hat's container image, pinned by digest (Red Hat documents
@@ -68,7 +71,6 @@
         mode: '0700'
       loop:
         - "{{ claude_workspace }}"
-        - "{{ claude_workspace }}/.claude"
         - "{{ claude_home }}/.claude"
         - "{{ claude_home }}/.config"
         - "{{ claude_home }}/.config/linux-mcp"
@@ -85,16 +87,15 @@
         group: "{{ claude_agent_user }}"
         mode: '0600'
 
-    - name: Install the workspace and user settings
+    # Permissions are in the user settings: Claude Code ignores the allow
+    # rules of an untrusted workspace's .claude/settings.json.
+    - name: Install the user settings (provider, model, permissions)
       ansible.builtin.template:
-        src: "{{ item.src }}"
-        dest: "{{ item.dest }}"
+        src: templates/claude-user-settings.json.j2
+        dest: "{{ claude_home }}/.claude/settings.json"
         owner: "{{ claude_agent_user }}"
         group: "{{ claude_agent_user }}"
         mode: '0600'
-      loop:
-        - {src: templates/claude-workspace-settings.json.j2, dest: "{{ claude_workspace }}/.claude/settings.json"}
-        - {src: templates/claude-user-settings.json.j2, dest: "{{ claude_home }}/.claude/settings.json"}
 
     - name: Install the Google credentials for Vertex AI
       ansible.builtin.copy:
