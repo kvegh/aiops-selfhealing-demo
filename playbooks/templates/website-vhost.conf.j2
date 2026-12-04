@@ -9,8 +9,8 @@
 # The webhook target (job template id and key) exists only after the AAP
 # content is applied, so the job "AIOps - Enable Demo Website" writes it into
 # the include of /api/panic; until then the location has no upstream.
-limit_req_zone $binary_remote_addr zone={{ website_zone }}:10m rate={{ website_panic_rate }};
-proxy_cache_path /var/cache/nginx/{{ website_zone }} levels=1:2 keys_zone={{ website_zone }}:1m
+limit_req_zone $binary_remote_addr zone={{ website_zone }}_panic:10m rate={{ website_panic_rate }};
+proxy_cache_path /var/cache/nginx/{{ website_zone }} levels=1:2 keys_zone={{ website_zone }}_cache:1m
     inactive=1h max_size=10m use_temp_path=off;
 
 server {
@@ -38,7 +38,7 @@ server {
         if (!-f {{ website_root }}/.armed) { return 423; }
         limit_except POST { deny all; }
         # The room shares one NAT address: the limit only stops floods.
-        limit_req zone={{ website_zone }} burst={{ website_panic_burst }} nodelay;
+        limit_req zone={{ website_zone }}_panic burst={{ website_panic_burst }} nodelay;
         client_max_body_size 1k;
 
         # The body is the round's nonce: one upstream request per round, the
@@ -46,7 +46,7 @@ server {
         # deliveries with a body it has seen, hence a fresh nonce per round.
         proxy_request_buffering on;
         proxy_buffering on;
-        proxy_cache {{ website_zone }};
+        proxy_cache {{ website_zone }}_cache;
         proxy_cache_methods POST;
         proxy_cache_key "$request_method|$uri|$request_body";
         proxy_cache_lock on;
