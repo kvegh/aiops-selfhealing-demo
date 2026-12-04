@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Temporary zabbix-legacy downloads its image — 2026-12-04
+
+User decision (2026-12-04 CET): the legacy production-copy image is no
+longer downloaded by AutoDeploy; the temporary `playbooks/zabbix-legacy.yml`
+downloads it before creating the overlay; why: only this playbook uses it.
+Same method as AutoDeploy's image download stage
+(`22-images-download.yml`): `rclone copyto` with the Drive remote that stage
+configured on the hypervisor (root's default rclone configuration, not
+copied), AutoDeploy's shared `images_download_timeout` and
+`images_rclone_*` values read from its inventory via
+`autodeploy_secrets_dir`, `creates` to skip a present file, and the pinned
+SHA-256 from `zabbix_legacy_vm.image` (use case CaC). A corrupt file must be
+deleted by hand. No free-space check (one image; AutoDeploy's stage keeps
+its own). Commit `5453380`.
+
 ## VM reservations from the AIOps infra config — 2026-12-03
 
 User decision (2026-12-03 CET): the AIOps VMs' DHCP reservations belong to
