@@ -191,8 +191,10 @@
         generate_token: true
       delegate_to: "{{ claude_zabbix_host }}"
       become: false
+      # Connection vars are templated as the delegated host zabbix, which
+      # does not see tra's group vars (claude_zabbix_host): its own host var.
       vars:
-        ansible_user: "{{ claude_zabbix_user }}"
+        ansible_user: "{{ zabbix_mcp_user }}"
         ansible_httpapi_pass: "{{ zabbix_mcp_password }}"
       register: claude_zabbix_token
       no_log: true
