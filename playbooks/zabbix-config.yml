@@ -3,12 +3,13 @@
 # Configure Zabbix", limit: zabbix). Runs after the AAP content step, because
 # the Event Stream URL contains a UUID that exists only once the content step
 # created the stream.
-#   1. Wait for the API, replace the appliance's default Admin password.
+#   1. Wait for the API, check whether the appliance default password works.
 #   2. Host group, the website host (HTTP check + trigger) and testserver1
 #      (vendor templates, short agent timeout).
 #   3. Webhook media type to the AAP Event Stream, Admin's media, one action
 #      on the host group (problem and recovery).
 #   4. Read-only user for the Zabbix MCP server.
+#   5. Replace the appliance's default Admin password (last).
 # Inventory: host "zabbix" (httpapi connection vars, names below), plus the
 # hosts "testserver1" (ansible_host) and "hypervisor" (website_hostname).
 # Credentials: "AIOps Zabbix API" (zabbix_admin_password,
@@ -22,7 +23,12 @@
   hosts: zabbix
   gather_facts: false
   vars:
-    ansible_httpapi_pass: "{{ zabbix_admin_password }}"
+    # The password that works now: the appliance default until the last task
+    # replaces it. Zabbix ends the session when Admin's password changes and
+    # the httpapi connection can neither be reset (meta reset_connection is a
+    # no-op for httpapi) nor log in again (community.zabbix 4.3.0 fails with
+    # 'auth' on "re-login"), so the change is the play's last API call.
+    ansible_httpapi_pass: "{{ zabbix_default_password if zabbix_default_login.json.result is defined else zabbix_admin_password }}"
     zabbix_api_url: "http://{{ hostvars[inventory_hostname]['ansible_host'] }}:{{ ansible_httpapi_port }}/api_jsonrpc.php"
     zabbix_default_password: zabbix  # vendor appliance default, public
     website_hostname: "{{ hostvars['hypervisor']['website_hostname'] }}"
@@ -55,24 +61,6 @@
       register: zabbix_default_login
       delegate_to: localhost
       no_log: true
-
-    - name: Replace the default Admin password
-      community.zabbix.zabbix_user:
-        username: "{{ ansible_user }}"
-        usrgrps: [Zabbix administrators]
-        role_name: Super admin role
-        passwd: "{{ zabbix_admin_password }}"
-        current_passwd: "{{ zabbix_default_password }}"
-        override_passwd: true
-      vars:
-        ansible_httpapi_pass: "{{ zabbix_default_password }}"
-      when: zabbix_default_login.json.result is defined
-      no_log: true
-
-    # Zabbix ends all sessions of a user whose password changed; the next
-    # task logs in again with the new password.
-    - name: Drop the API session of the default password
-      ansible.builtin.meta: reset_connection
 
     - name: Create the host group
       community.zabbix.zabbix_group:
@@ -206,4 +194,16 @@
         usrgrps: [AIOps MCP read-only]
         role_name: User role
         passwd: "{{ zabbix_mcp_password }}"
+      no_log: true
+
+    # Last API call of the play (see ansible_httpapi_pass above).
+    - name: Replace the default Admin password
+      community.zabbix.zabbix_user:
+        username: "{{ ansible_user }}"
+        usrgrps: [Zabbix administrators]
+        role_name: Super admin role
+        passwd: "{{ zabbix_admin_password }}"
+        current_passwd: "{{ zabbix_default_password }}"
+        override_passwd: true
+      when: zabbix_default_login.json.result is defined
       no_log: true
