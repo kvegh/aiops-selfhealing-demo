@@ -409,6 +409,17 @@
         mode: "0755"
         setype: httpd_sys_content_t
 
+    # nginx creates only the last level of a cache path; the package ships
+    # no /var/cache/nginx.
+    - name: Create the cache directory of the button's webhook answers
+      ansible.builtin.file:
+        path: "/var/cache/nginx/{{ website_zone }}"
+        state: directory
+        owner: nginx
+        group: nginx
+        mode: "0750"
+        setype: httpd_cache_t
+
     - name: Create the directory of the button's webhook include
       ansible.builtin.file:
         path: /etc/nginx/aiops
