@@ -1,5 +1,12 @@
 # Design decisions history
 
+## nginx test and reload run on every run — 2026-12-05 CET
+
+- Problem: test and reload were handlers. If `nginx -t` failed, the job stopped (intended). But the vhost file was already written, so the next run notified nothing and nginx kept the old config silently (happened on the first v34 deploy with the missing cache directory).
+- Decision (user go-ahead 2026-12-05 to fix it): `aap-infra.yml` and `demo_website.yml` run `nginx -t` and a graceful reload as normal tasks on every run.
+- Agent choice: unconditional reload instead of detecting a not-yet-loaded config (nginx offers no simple way to see what the running process loaded). Not idempotent on purpose; safe to re-run because the reload is graceful.
+- Version 2.0.8. Implementation commit: `5001e26`.
+
 ## Release 2.0.7 tagged — 2026-12-05 CET
 
 - Decision (user, 2026-12-05): release the current version with its current number.
