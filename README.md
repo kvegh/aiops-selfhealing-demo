@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.0.7** (lean rewrite of 2026-12-03/04; the 1.8.1 code is kept
+Version **2.0.8** (lean rewrite of 2026-12-03/04; the 1.8.1 code is kept
 read-only in [`archive/`](archive/)).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -74,8 +74,9 @@ Website vhost on the hypervisor (`templates/website-vhost.conf.j2`): two
 nginx shared memory zones, `<site>_panic` (rate limit of `/api/panic`) and
 `<site>_cache` (the round's webhook answer, in `/var/cache/nginx/<site>`,
 created by `aap-infra.yml` because the RHEL nginx package ships no
-`/var/cache/nginx`). nginx is reloaded by handlers after `nginx -t`; if a
-run fails at `nginx -t`, the next run only reloads when a vhost changes.
+`/var/cache/nginx`). Every run of `aap-infra.yml` and `demo_website.yml`
+tests the config with `nginx -t` and then reloads nginx gracefully, so a
+config left unloaded by an earlier failed run becomes active on the next run.
 
 ## Deploy
 

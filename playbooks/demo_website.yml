@@ -30,17 +30,6 @@
     # Included by the vhost of playbooks/aap-infra.yml (same path).
     website_panic_include: "/etc/nginx/aiops/{{ website_hostname }}-panic.conf"
     website_fault_template: AIOps - Simulate Website Outage
-  handlers:
-    # Handlers run in the order listed: the test first; if it fails, no reload.
-    - name: Check the nginx configuration
-      ansible.builtin.command:
-        argv: [nginx, -t]
-      changed_when: false
-
-    - name: Reload nginx
-      ansible.builtin.systemd_service:
-        name: nginx
-        state: reloaded
   tasks:
     # No default on purpose: the job template pins the state.
     - name: Require an explicit state
@@ -82,11 +71,21 @@
               'job_templates/' ~ fault_template_id ~ '/webhook_key/') | first).webhook_key }}
         aap_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | urlsplit('hostname') }}"
       when: demo_website_state == 'enabled'
-      notify: [Check the nginx configuration, Reload nginx]
       no_log: true
 
-    - name: Apply the nginx change before the checks
-      ansible.builtin.meta: flush_handlers
+    # Test and reload on every run, not as handlers: if an earlier run failed
+    # the test, its config is already written, so no later run would notify a
+    # handler again and nginx would keep the old config. The reload is
+    # graceful, so repeating it is safe (not idempotent on purpose).
+    - name: Check the nginx configuration
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+
+    - name: Reload nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
 
     # Resolved to the loopback: right SNI and real certificate check, without
     # the hairpin through the public address.
