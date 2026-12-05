@@ -1,5 +1,11 @@
 # Design decisions history
 
+## Release 2.0.7 tagged — 2026-12-05 CET
+
+- Decision (user, 2026-12-05): release the current version with its current number.
+- Done: annotated tag `v2.0.7` on commit `1707555`, pushed. No GitHub release page (the repo has none; `v1.0.0` is also a plain tag).
+- Covers the lean rewrite and the first verified deploy on a test AAP (functional test and agent-down scenario passed).
+
 ## Sync block at the start of "AIOps - Deploy and test" — 2026-12-04 CET
 
 User decision (2026-12-04 CET): the workflow starts with native Project Sync
