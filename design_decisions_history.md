@@ -19,7 +19,7 @@
 - This supersedes the earlier pending-integration description. Existing guests
   and legacy access remain intact. Deployment, rerun and full functional
   acceptance are still unperformed; CloudCLI retirement remains gated.
-- Implementation commit: pending local commit; recorded after committing.
+- Implementation commit: `13ec2f518b370953ce5f43e5a3b904135ea85045`.
 
 ## RHEL VMs by the shared AutoDeploy role rhel_vm, Zabbix appliance in its own playbook (2.1.0) — 2026-12-08 13:50 CET
 
