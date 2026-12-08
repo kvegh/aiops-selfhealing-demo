@@ -289,11 +289,11 @@
       ansible.builtin.include_role:
         name: redhat.rhel_system_roles.rhc
       vars:
-        rhc_organization: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_ngng_org_id }}"
+        rhc_organization: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_org_id }}"
         rhc_auth:
           activation_keys:
             keys:
-              - "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_ngng_activation_key }}"
+              - "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_activation_key }}"
       no_log: true
 
     # No module grows a partition. growpart answers NOCHANGE with rc 1 when
@@ -363,7 +363,7 @@
   gather_facts: false
   vars:
     dns_api: "https://api.godaddy.com/v3/domains/zones/{{ aiops_dns_zone | urlencode }}/dns-records"
-    dns_token: "{{ autodeploy_vault.vaulted_controller_credentials_godaddy_dns_ngng_api_token }}"
+    dns_token: "{{ autodeploy_vault.vaulted_controller_credentials_godaddy_dns_api_token }}"
     dns_records: "{{ [aiops_infra_website.record] + aiops_infra_proxies | map(attribute='record') | list }}"
   tasks:
     - name: Read the existing A records
