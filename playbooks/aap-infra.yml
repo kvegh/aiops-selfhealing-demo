@@ -113,7 +113,7 @@
 
     - name: Write the SSH private key
       ansible.builtin.copy:
-        content: "{{ autodeploy_vault.vaulted_controller_credentials_hactar_ng_ansible_ngng_ssh_key_data }}"
+        content: "{{ autodeploy_vault.vaulted_controller_credentials_hypervisor_ssh_key_data }}"
         dest: "{{ aiops_infra_ssh_key.path }}"
         mode: "0600"
       no_log: true
