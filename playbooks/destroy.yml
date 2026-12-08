@@ -5,7 +5,13 @@
 # node (playbooks/aap-infra.yml) creates the VMs again.
 #
 # Host variables (AAP inventory): aiops_vms on the hypervisor (VM names, kept
-# in step with aiops_infra_vms of the infra configuration).
+# in step with aiops_infra_rhel_vms and zabbix_appliance_vm of the infra
+# configuration).
+#
+# Disks: <vm_dir>/<VM name>.qcow2 since 2.1.0 (before: aiops-<VM name>.qcow2);
+# --remove-all-storage finds them through the VM definition, so both names
+# go. A disk whose VM was never defined (run failed before virt-install) is
+# not removed here; the next creation overwrites it.
 
 - name: Unregister the RHEL VMs from Red Hat
   hosts: tra:testserver1

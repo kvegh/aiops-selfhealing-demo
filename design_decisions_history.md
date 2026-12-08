@@ -1,5 +1,21 @@
 # Design decisions history
 
+## RHEL VMs by the shared AutoDeploy role rhel_vm, Zabbix appliance in its own playbook (2.1.0) — 2026-12-08 13:50 CET
+
+User decisions (2026-12-08 CET, in chat; recorded in the AutoDeploy history entries "Shared VM roles: detailed decisions" and "Shared RHEL and Windows VM roles implemented", private AutoDeploy "Address plan per project"), implemented by an agent, committed locally, not pushed, not run:
+- `playbooks/aap-infra.yml`: the VM creation of tra and testserver1 (DHCP reservation, image copy, resize, virt-customize, virt-install) and the "Prepare the RHEL VMs" play (wait, rhc, growpart, filesystem) are replaced by the AutoDeploy role `rhel_vm` (play on the hypervisor) and its `setup` entry point (play on `rhel_vm_created`); the replaced code is deleted. Setup now runs only for VMs created in the same run (before: registration and growth on every run). New: the RHEL guests are fully updated at creation, reboot if needed.
+- Zabbix appliance (not RHEL): moved unchanged in behaviour to `playbooks/deploy-zabbix-appliance.yml`, imported by `aap-infra.yml` between RHEL creation and setup (reservation, download, unpack, copy when undefined, virt-install, frontend wait).
+- Disk files `<VM name>.qcow2` (were `aiops-<VM name>.qcow2`). `destroy.yml` needs no code change: `virsh undefine --remove-all-storage` finds the disk through the VM definition; its comment names both patterns.
+- Addresses (private 0.9.0): AIOps range .60-.69; the configuration and the README follow, no address is hard-coded in this repository (inventory, Zabbix agent and Zabbix host interface use DNS names).
+- The role comes from the AutoDeploy checkout through `ANSIBLE_ROLES_PATH` (set by the deployer; a manual run needs it).
+Agent choices:
+- Order: Zabbix appliance between RHEL creation and RHEL setup, so the new RHEL VMs boot while the appliance is created.
+- Address order kept as before: zabbix .60, tra .61, testserver1 .62 (private configuration).
+- RHEL VM entries carry no `image`: the role default (RHEL 9.9 KVM image) applies, as the standing principle of 2026-12-08 says; no `aiops_infra_rhel_root` (the role reads the root device from the mount facts).
+- The Zabbix playbook keeps its `virsh list` command (behaviour unchanged) instead of `community.libvirt.virt list_vms`.
+Verification: YAML load of the changed configuration; `ansible-playbook --syntax-check` of `aap-infra.yml`, `deploy-zabbix-appliance.yml`, `destroy.yml` in `localhost/ee-proj-aap-cac:2.0.0` with the AutoDeploy roles path and community.libvirt 2.4.0; rendering of the proxy upstreams with the private configuration; grep: no old address or `aiops-` disk name left. Only the full hardware-reset test can show: the role's run against the hypervisor, the update and reboot of the new guests, the Zabbix import order, DNS answers for the new addresses.
+Version 2.1.0. Implementation commit: this commit.
+
 ## 2026-12-08 — AutoDeployer owns generic guest provisioning
 
 Recorded 2026-12-08 09:24:03 CET; the exact user-message time is unavailable. The user

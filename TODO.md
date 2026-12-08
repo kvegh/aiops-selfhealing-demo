@@ -17,7 +17,8 @@
 - **Split DNS on the hypervisor (user decision 2026-12-04 16:51 CET, not
   implemented in AutoDeploy yet):** NetworkManager + dnsmasq so the
   hypervisor resolves `<name>.<internal domain>`. Until then the AIOps
-  proxied frontends use VM addresses (`aiops_infra_vms[].ip`); switch them
+  proxied frontends use VM addresses (`ip` of `aiops_infra_rhel_vms` and
+  `zabbix_appliance_vm`); switch them
   to names once it exists.
 - **Delete the temporary zabbix-legacy** playbook and its configuration
   once the Zabbix CaC is verified.

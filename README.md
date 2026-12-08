@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.0.10** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.1.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -76,7 +76,8 @@ authenticated Event Stream.
 
 | Playbook | Job template / runner | Purpose |
 |---|---|---|
-| `aap-infra.yml` | AutoDeploy deployer, infra node | VMs, reservations, registration, public DNS, certificates, vhosts, Basic auth |
+| `aap-infra.yml` | AutoDeploy deployer, infra node | RHEL VMs by the shared AutoDeploy role `rhel_vm` (reservation, registration, root growth, update: at creation only), public DNS, certificates, vhosts, Basic auth |
+| `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Zabbix VM from the vendor appliance (not RHEL): reservation, image, VM, frontend wait |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
 | `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
 | `demo_website.yml` | AIOps - Enable / Disable Demo Website | Button page or placeholder, button webhook target, arming |
@@ -110,7 +111,12 @@ config left unloaded by an earlier failed run becomes active on the next run.
    with `usecase_target_aap` (for example `aap27-v34`). The AutoDeploy
    deployer runs infra (`playbooks/aap-infra.yml` of this repository, from
    its catalog entry), AAP config and AAP content (all AAP objects of the
-   private CaC, enabled rulebook activation).
+   private CaC, enabled rulebook activation). The RHEL VMs come from the
+   shared role `rhel_vm` of the AutoDeploy repository (the deployer puts its
+   `playbooks/roles` into `ANSIBLE_ROLES_PATH`; a manual run of
+   `aap-infra.yml` needs the same). A VM is set up (registered, grown,
+   updated) only when it is created; a newer patch level means destroying
+   and recreating it.
 3. On the target AAP run the workflow **AIOps - Deploy and test**:
    sync block (Project Sync of *AIOps Self-Healing* and *AIOps CaC*,
    Inventory Source Sync of *AIOps Inventory from Git*, in parallel) ->

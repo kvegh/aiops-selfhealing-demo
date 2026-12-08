@@ -19,23 +19,28 @@
 # internal network (address, DNS domain), the DNS zone and TTL, the public
 # address and the automation account with its keys; from its vault the SSH
 # key, the GoDaddy token and the Red Hat activation key. Then:
-#   1. hypervisor: each VM's DHCP reservation on the internal network (so the
-#      network's DNS answers <name>.<domain>), then the VMs zabbix (clean
-#      vendor appliance), tra and testserver1 (RHEL image: host name,
-#      automation account, no cloud-init), each with its reservation's MAC;
-#   2. RHEL VMs: Red Hat registration, root filesystem grown to the disk;
-#      tra: trusts the AutoDeploy CA and reaches the AAP MCP server (8448)
-#      on the AAP VM;
+#   1. hypervisor: the RHEL VMs tra and testserver1 that do not exist yet,
+#      by the shared AutoDeploy role rhel_vm (DHCP reservation, so the
+#      network's DNS answers <name>.<domain>; RHEL 9.9 image with host name
+#      and automation account; disk <name>.qcow2), then the Zabbix VM (clean
+#      vendor appliance, deploy-zabbix-appliance.yml);
+#   2. RHEL VMs created in this run (role rhel_vm, setup): Red Hat
+#      registration, root filesystem grown to the disk, full update, reboot
+#      if needed; tra (every run): trusts the AutoDeploy CA and reaches the
+#      AAP MCP server (8448) on the AAP VM;
 #   3. public DNS: one A record per name (redhat, zabbix, ccng .vXY);
 #   4. hypervisor: website files (switched off), certificates (the Let's
 #      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
 #   5. localhost: the website answers 200, the proxied frontends 401.
 #
-# Rerunnable: a defined VM is left as it is, an existing certificate is kept,
-# the website pages are not overwritten (the lifecycle jobs own them).
+# Rerunnable: a defined VM is left as it is (no reservation, setup or update
+# change), an existing certificate is kept, the website pages are not
+# overwritten (the lifecycle jobs own them).
 # The VMs are removed by playbooks/destroy.yml (job template), not here.
 #
-# Needs in the execution environment: community.libvirt (VM creation),
+# Needs in the execution environment: the role rhel_vm in ANSIBLE_ROLES_PATH
+# (the AutoDeploy deployer sets it to its checkout's playbooks/roles; set it
+# by hand for a manual run), community.libvirt (VM creation),
 # redhat.rhel_system_roles (rhc), community.general (filesystem), an SSH
 # client.
 
@@ -98,7 +103,9 @@
         aiops_proxies: >-
           {{ aiops_proxies | default([]) + [item | combine({
              'fqdn': item.record ~ '.' ~ aiops_dns_zone,
-             'upstream': item.scheme ~ '://' ~ (aiops_infra_vms | selectattr('name', 'equalto', item.vm) | first).ip ~ ':' ~ item.port})] }}
+             'upstream': item.scheme ~ '://' ~ (aiops_vm_list | selectattr('name', 'equalto', item.vm) | first).ip ~ ':' ~ item.port})] }}
+      vars:
+        aiops_vm_list: "{{ aiops_infra_rhel_vms + [zabbix_appliance_vm] }}"
       loop: "{{ aiops_infra_proxies }}"
       loop_control:
         label: "{{ item.record }}"
@@ -129,194 +136,58 @@
         ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 
+    # Connection of the RHEL VMs: the role's setup (new VMs) and the TRA
+    # play (every run) log in as the automation account.
     - name: Add the RHEL VMs
       ansible.builtin.add_host:
         name: "{{ item.name }}"
-        groups: aiops_rhel
         ansible_host: "{{ item.ip }}"
         ansible_user: "{{ aiops_user }}"
         ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
-      loop: "{{ aiops_infra_vms | selectattr('rhel') }}"
+      loop: "{{ aiops_infra_rhel_vms }}"
       loop_control:
         label: "{{ item.name }}"
 
-- name: Create the VMs on the hypervisor
+- name: Create the RHEL VMs on the hypervisor
   hosts: hypervisor
   gather_facts: false
   become: true
   vars:
     infra: "{{ hostvars['localhost'] }}"
-    appliance: "{{ infra.zabbix_appliance_image }}"
-    vm_disk: "{{ infra.aiops_infra_vm_dir }}/aiops-{{ item.name }}.qcow2"
   tasks:
-    # community.libvirt.virt_net command=modify adds a DHCP host entry live
-    # and persistent (network update), matched by MAC: unchanged when name
-    # and address are equal, so a rerun reports ok. dnsmasq then answers
-    # <name>.<network domain> for the VM's lease.
-    - name: Add the VMs' DHCP reservations to the internal network
-      community.libvirt.virt_net:
-        name: "{{ infra.aiops_infra_network }}"
-        command: modify
-        xml: "<host mac='{{ item.mac }}' name='{{ item.name }}' ip='{{ item.ip }}'/>"
-      loop: "{{ infra.aiops_infra_vms }}"
-      loop_control:
-        label: "{{ item.name }}"
+    - name: Create the RHEL VMs that do not exist yet
+      ansible.builtin.include_role:
+        name: rhel_vm
+      vars:
+        rhel_vm_list: "{{ infra.aiops_infra_rhel_vms }}"
+        rhel_vm_user: "{{ infra.aiops_user }}"
+        rhel_vm_user_keys: "{{ infra.aiops_user_keys }}"
+        rhel_vm_domain: "{{ infra.aiops_net.domain }}"
+        rhel_vm_dir: "{{ infra.aiops_infra_vm_dir }}"
+        rhel_vm_network: "{{ infra.aiops_infra_network }}"
 
-    - name: Download the Zabbix appliance
-      ansible.builtin.get_url:
-        url: "{{ appliance.url }}"
-        dest: "{{ infra.aiops_infra_image_dir }}/{{ appliance.url | basename }}"
-        checksum: "sha256:{{ appliance.sha256 }}"
-        mode: "0644"
+# Not RHEL: the vendor appliance has its own playbook. Between creation and
+# setup, so the new RHEL VMs boot meanwhile.
+- name: Create the Zabbix appliance VM
+  ansible.builtin.import_playbook: deploy-zabbix-appliance.yml
 
-    - name: Unpack the Zabbix appliance image
-      ansible.builtin.unarchive:
-        src: "{{ infra.aiops_infra_image_dir }}/{{ appliance.url | basename }}"
-        dest: "{{ infra.aiops_infra_image_dir }}"
-        remote_src: true
-        creates: "{{ infra.aiops_infra_image_dir }}/{{ appliance.qcow2 }}"
-
-    - name: List the defined VMs
-      ansible.builtin.command:
-        argv: [virsh, list, --all, --name]
-      register: defined_vms
-      changed_when: false
-
-    # A defined VM is never touched. A disk left by an earlier failed run is
-    # copied again, so the VM only ever starts from a fresh copy.
-    - name: Copy the base images to the VM disks
-      ansible.builtin.copy:
-        src: "{{ item.image }}"
-        dest: "{{ vm_disk }}"
-        remote_src: true
-        mode: "0600"
-      loop: "{{ infra.aiops_infra_vms }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: item.name not in defined_vms.stdout_lines
-
-    # No module resizes a disk image file.
-    - name: Grow the VM disks to their configured size
-      ansible.builtin.command:
-        argv: [qemu-img, resize, "{{ vm_disk }}", "{{ item.disk_size }}"]
-      loop: "{{ infra.aiops_infra_vms | selectattr('disk_size', 'defined') }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: item.name not in defined_vms.stdout_lines
-      changed_when: true
-
-    # No module edits a disk image offline; virt-customize is libguestfs'
-    # tool. Same first-boot preparation as AutoDeploy's AAP VM: login by key
-    # with sudo, unique machine-id, no registration from the image. The
-    # sudoers rule is built here: the AutoDeploy one is a template for its own
-    # runs. cloud-init has no data source here and only delays the boot.
-    - name: Prepare the RHEL VM disks for their first boot
-      ansible.builtin.command:
-        argv:
-          - virt-customize
-          - --add
-          - "{{ vm_disk }}"
-          - --no-network
-          - --hostname
-          - "{{ item.name }}.{{ infra.aiops_net.domain }}"
-          - --run-command
-          - "id {{ infra.aiops_user }} || useradd {{ infra.aiops_user }}"
-          - --ssh-inject
-          - "{{ infra.aiops_user }}:string:{{ infra.aiops_user_keys | join('\n') }}"
-          - --write
-          - "/etc/sudoers.d/{{ infra.aiops_user }}:{{ infra.aiops_user }} ALL=(ALL) NOPASSWD: ALL\n"
-          - --chmod
-          - "0440:/etc/sudoers.d/{{ infra.aiops_user }}"
-          - --truncate
-          - /etc/machine-id
-          - --run-command
-          - subscription-manager clean
-          - --uninstall
-          - cloud-init
-          - --selinux-relabel
-      loop: "{{ infra.aiops_infra_vms | selectattr('rhel') }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: item.name not in defined_vms.stdout_lines
-      changed_when: true
-
-    # The appliance is used as the vendor ships it (DHCP on its first NIC);
-    # the Zabbix CaC job configures it through its API.
-    - name: Create and start the VMs
-      community.libvirt.virt_install:
-        name: "{{ item.name }}"
-        import: true
-        osinfo:
-          name: "{{ item.osinfo }}"
-        vcpus: "{{ item.vcpus }}"
-        memory: "{{ item.memory_mib }}"
-        disks:
-          - path: "{{ vm_disk }}"
-            format: qcow2
-        networks:
-          - network: "{{ infra.aiops_infra_network }}"
-            mac:
-              address: "{{ item.mac }}"
-        autostart: true
-      loop: "{{ infra.aiops_infra_vms }}"
-      loop_control:
-        label: "{{ item.name }}"
-      when: item.name not in defined_vms.stdout_lines
-
-    # The Zabbix CaC job (after the AAP content) needs the API.
-    - name: Wait for the Zabbix frontend
-      ansible.builtin.wait_for:
-        host: "{{ item.ip }}"
-        port: 80
-        timeout: "{{ infra.aiops_infra_wait_timeout }}"
-      loop: "{{ infra.aiops_infra_vms | rejectattr('rhel') }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-- name: Prepare the RHEL VMs
-  hosts: aiops_rhel
+# Only VMs created in this run: Red Hat registration (dnf content for the TRA
+# tools and the Zabbix agent; destroy.yml unregisters again), root growth,
+# full update, reboot if needed.
+- name: Set up the new RHEL VMs
+  hosts: rhel_vm_created
   gather_facts: false
   become: true
   tasks:
-    - name: Wait for SSH
-      ansible.builtin.wait_for_connection:
-        timeout: "{{ hostvars['localhost'].aiops_infra_wait_timeout }}"
-
-    # dnf content for the TRA tools and the Zabbix agent; destroy.yml
-    # unregisters again.
-    - name: Register with Red Hat
+    - name: Register, grow and update the new RHEL VMs
       ansible.builtin.include_role:
-        name: redhat.rhel_system_roles.rhc
+        name: rhel_vm
+        tasks_from: setup
       vars:
-        rhc_organization: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_org_id }}"
-        rhc_auth:
-          activation_keys:
-            keys:
-              - "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_activation_key }}"
-      no_log: true
-
-    # No module grows a partition. growpart answers NOCHANGE with rc 1 when
-    # the partition already fills the disk.
-    - name: Grow the root partition to the end of the disk
-      ansible.builtin.command:
-        # noqa below: ansible-lint renders root as a string, where .partition is a method.
-        argv: [growpart, "{{ root.disk }}", "{{ root.partition }}"]  # noqa: jinja[invalid]
-      vars:
-        root: "{{ hostvars['localhost'].aiops_infra_rhel_root }}"
-      register: aiops_growpart
-      changed_when: aiops_growpart.rc == 0
-      failed_when: aiops_growpart.rc != 0 and 'NOCHANGE' not in aiops_growpart.stdout
-
-    # No certified module grows a filesystem (the storage role does not
-    # resize partitions); community.general does.
-    - name: Grow the root XFS filesystem to the partition
-      community.general.filesystem:
-        dev: "{{ root.disk }}{{ root.partition }}"
-        fstype: xfs
-        resizefs: true
-      vars:
-        root: "{{ hostvars['localhost'].aiops_infra_rhel_root }}"
+        rhel_vm_rhsm_org: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_org_id }}"
+        rhel_vm_rhsm_activation_key: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_activation_key }}"
+        rhel_vm_wait_timeout: "{{ hostvars['localhost'].aiops_infra_wait_timeout }}"
 
 # The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
 # publishes 443), with a certificate of the AutoDeploy CA for the AAP's public

@@ -1,0 +1,90 @@
+---
+# The Zabbix VM of the AIOps use case: the clean vendor appliance (not RHEL,
+# so not the shared rhel_vm role). Imported by playbooks/aap-infra.yml after
+# its first play, whose facts on localhost it reads (configuration of the
+# -secrets checkout, connection of the hypervisor): aiops_infra_network,
+# aiops_infra_vm_dir, aiops_infra_image_dir, aiops_infra_wait_timeout,
+# zabbix_appliance_image, zabbix_appliance_vm.
+#
+# The VM's DHCP reservation on the internal network (so the network's DNS
+# answers <name>.<domain>), the appliance image downloaded and unpacked, the
+# VM created when it does not exist (disk <vm_dir>/<name>.qcow2), then a wait
+# for its frontend. The appliance is used as the vendor ships it (DHCP on its
+# first NIC); the Zabbix CaC job configures it through its API.
+#
+# Rerunnable: a defined VM is never touched. Removed by playbooks/destroy.yml.
+
+- name: Create the Zabbix appliance VM on the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+    appliance: "{{ infra.zabbix_appliance_image }}"
+    vm: "{{ infra.zabbix_appliance_vm }}"
+    vm_disk: "{{ infra.aiops_infra_vm_dir }}/{{ vm.name }}.qcow2"
+  tasks:
+    # community.libvirt.virt_net command=modify adds a DHCP host entry live
+    # and persistent (network update), matched by MAC: unchanged when name
+    # and address are equal, so a rerun reports ok. dnsmasq then answers
+    # <name>.<network domain> for the VM's lease.
+    - name: Add the VM's DHCP reservation to the internal network
+      community.libvirt.virt_net:
+        name: "{{ infra.aiops_infra_network }}"
+        command: modify
+        xml: "<host mac='{{ vm.mac }}' name='{{ vm.name }}' ip='{{ vm.ip }}'/>"
+
+    - name: Download the Zabbix appliance
+      ansible.builtin.get_url:
+        url: "{{ appliance.url }}"
+        dest: "{{ infra.aiops_infra_image_dir }}/{{ appliance.url | basename }}"
+        checksum: "sha256:{{ appliance.sha256 }}"
+        mode: "0644"
+
+    - name: Unpack the Zabbix appliance image
+      ansible.builtin.unarchive:
+        src: "{{ infra.aiops_infra_image_dir }}/{{ appliance.url | basename }}"
+        dest: "{{ infra.aiops_infra_image_dir }}"
+        remote_src: true
+        creates: "{{ infra.aiops_infra_image_dir }}/{{ appliance.qcow2 }}"
+
+    - name: List the defined VMs
+      ansible.builtin.command:
+        argv: [virsh, list, --all, --name]
+      register: defined_vms
+      changed_when: false
+
+    # A defined VM is never touched. A disk left by an earlier failed run is
+    # copied again, so the VM only ever starts from a fresh copy.
+    - name: Copy the appliance image to the VM disk
+      ansible.builtin.copy:
+        src: "{{ infra.aiops_infra_image_dir }}/{{ appliance.qcow2 }}"
+        dest: "{{ vm_disk }}"
+        remote_src: true
+        mode: "0600"
+      when: vm.name not in defined_vms.stdout_lines
+
+    - name: Create and start the VM
+      community.libvirt.virt_install:
+        name: "{{ vm.name }}"
+        import: true
+        osinfo:
+          name: "{{ vm.osinfo }}"
+        vcpus: "{{ vm.vcpus }}"
+        memory: "{{ vm.memory_mib }}"
+        disks:
+          - path: "{{ vm_disk }}"
+            format: qcow2
+        networks:
+          - network: "{{ infra.aiops_infra_network }}"
+            mac:
+              address: "{{ vm.mac }}"
+        autostart: true
+      when: vm.name not in defined_vms.stdout_lines
+
+    # The Zabbix CaC job (after the AAP content) needs the API.
+    - name: Wait for the Zabbix frontend
+      ansible.builtin.wait_for:
+        host: "{{ vm.ip }}"
+        port: 80
+        timeout: "{{ infra.aiops_infra_wait_timeout }}"
