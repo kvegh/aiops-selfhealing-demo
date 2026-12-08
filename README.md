@@ -34,6 +34,13 @@ and successful AIOps demo functionality testing with it. Preserve its existing
 code and runtime until both conditions hold. See the
 [decision history](design_decisions_history.md#separate-demo-automation-from-development--2026-12-08-cet).
 
+**Approved provisioning boundary (implementation pending):** AutoDeployer must
+register a generic VM-deployment job during base AAP configuration for both demo
+and development guests. Registration makes the job available; it does not create
+guests automatically. CCNG installs only on an existing VM; application/development-specific
+setup stays in the existing setup and project repositories. See the
+[ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
+
 ## Architecture
 
 ```
