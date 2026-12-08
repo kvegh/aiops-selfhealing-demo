@@ -1,5 +1,13 @@
 # Design decisions history
 
+## AutoDeploy references follow the rename (no NGNG names) — 2026-12-07 CET
+
+- Follows the user-approved AutoDeploy rename: the vault key `vaulted_controller_credentials_hactar_ng_ansible_ngng_ssh_key_data` is now `vaulted_controller_credentials_hypervisor_ssh_key_data` (`playbooks/aap-infra.yml`, `playbooks/zabbix-legacy.yml`); the inventory path and name `AutoDeploy` change in the private repository (0.7.1, `653e604`). Reference rename only, no behaviour change.
+- User decision (2026-12-07, approved in chat): the AutoDeploy objects lose their NGNG names; "try not to break anything, but don't overengineer; we test later", so a plain atomic rename without transition names or shims.
+- Not renamed (not part of the rename list): the AutoDeploy vault keys `vaulted_controller_credentials_red_hat_subscription_ngng_*` and `vaulted_controller_credentials_godaddy_dns_ngng_api_token`.
+- Status: prepared locally, not pushed; pushed together with the AutoDeploy rename after the live AAP rename (needs per-run user approval).
+- Version 2.0.9. Implementation commit: `52e57dd`.
+
 ## nginx test and reload run on every run — 2026-12-05 CET
 
 - Problem: test and reload were handlers. If `nginx -t` failed, the job stopped (intended). But the vhost file was already written, so the next run notified nothing and nginx kept the old config silently (happened on the first v34 deploy with the missing cache directory).
