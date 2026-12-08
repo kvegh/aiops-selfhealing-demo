@@ -1,5 +1,26 @@
 # Design decisions history
 
+## 2026-12-08 18:09:40 CET — Bind the demo VM identity through the shared provisioner (2.2.0)
+
+- User decisions: AIOps deploys its own versioned demo automation VM through
+  AutoDeployer's generic VM capability, then installs Claude/MCP and CCNG on that
+  target. Development remains separate. Exact message times are unavailable.
+- Reuse the generic UseCase infra job supplied by base AAP configuration and
+  the existing shared role; no additional VM job, wrapper or provisioner is
+  introduced. The shared-role migration is `d20894587bd1440cf8df32ec47f919b24d42bc1b`;
+  AutoDeployer's role implementation is `fae546a5d8665439cb1374189746fb6a248f3a8c`.
+- Keep logical application target `tra` while private configuration selects the
+  actual versioned VM. An optional inventory alias adds the actual in-memory
+  host to the logical group; newly created guests retain the role's own setup
+  group. AAP inventory connection and teardown resolve the protected target
+  name rendered at CaC apply; application jobs need no extra API credential.
+- Verify the resolved guest's hostname before changing its application setup.
+  Proxy routing, sizing and real browser origins stay in private companions.
+- This supersedes the earlier pending-integration description. Existing guests
+  and legacy access remain intact. Deployment, rerun and full functional
+  acceptance are still unperformed; CloudCLI retirement remains gated.
+- Implementation commit: pending local commit; recorded after committing.
+
 ## RHEL VMs by the shared AutoDeploy role rhel_vm, Zabbix appliance in its own playbook (2.1.0) — 2026-12-08 13:50 CET
 
 User decisions (2026-12-08 CET, in chat; recorded in the AutoDeploy history entries "Shared VM roles: detailed decisions" and "Shared RHEL and Windows VM roles implemented", private AutoDeploy "Address plan per project"), implemented by an agent, committed locally, not pushed, not run:

@@ -28,7 +28,7 @@
 #      registration, root filesystem grown to the disk, full update, reboot
 #      if needed; tra (every run): trusts the AutoDeploy CA and reaches the
 #      AAP MCP server (8448) on the AAP VM;
-#   3. public DNS: one A record per name (redhat, zabbix, ccng .vXY);
+#   3. public DNS: one A record per configured website/frontend name;
 #   4. hypervisor: website files (switched off), certificates (the Let's
 #      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
 #   5. localhost: the website answers 200, the proxied frontends 401.
@@ -96,7 +96,7 @@
           {{ (autodeploy_inventory_file.controller_inventories
               | selectattr('name', 'equalto', aiops_infra_autodeploy_inventory.name) | first).variables }}
 
-    # Every public name of this environment carries the version (vXY).
+    # The private configuration selects versioned names and stable frontend aliases.
     - name: Name the website and the proxied frontends
       ansible.builtin.set_fact:
         aiops_website_hostname: "{{ aiops_infra_website.record }}.{{ aiops_dns_zone }}"
@@ -137,10 +137,12 @@
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 
     # Connection of the RHEL VMs: the role's setup (new VMs) and the TRA
-    # play (every run) log in as the automation account.
+    # play (every run) log in as the automation account. The optional alias is
+    # a group, so setup and application plays reach the same actual VM host.
     - name: Add the RHEL VMs
       ansible.builtin.add_host:
         name: "{{ item.name }}"
+        groups: "{{ item.inventory_alias | default(omit) }}"
         ansible_host: "{{ item.ip }}"
         ansible_user: "{{ aiops_user }}"
         ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"

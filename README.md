@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.1.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.2.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -15,7 +15,7 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
   servers (Zabbix read-only, linux-mcp read-only, AAP) and fixes the root
   cause by launching an existing AAP job template it picks itself (no hint,
   no allow-list). The session is watched live with Command Center NG
-  (`ccng.vXY.<zone>`).
+  at its configured HTTPS browser origin.
 
 ## Approved host-role separation
 
@@ -27,24 +27,32 @@ information in the project repositories; no recurring backup or full-chat
 restoration is the baseline. Public repositories contain only public-safe
 information; sensitive project knowledge belongs in private companions, with
 secret values encrypted under the existing rules. Implementation remains
-pending; the diagram and playbooks below still describe the existing deployment.
+prepared in source; deployment and functional acceptance remain pending.
 
 Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
 and successful AIOps demo functionality testing with it. Preserve its existing
 code and runtime until both conditions hold. See the
 [decision history](design_decisions_history.md#separate-demo-automation-from-development--2026-12-08-cet).
 
-**Approved provisioning boundary (implementation pending):** AutoDeployer must
-register a generic VM-deployment job during base AAP configuration for both demo
-and development guests. Registration makes the job available; it does not create
-guests automatically. CCNG installs only on an existing VM; application/development-specific
-setup stays in the existing setup and project repositories. See the
-[ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
+**Provisioning ownership:** base AAP configuration provides the generic UseCase
+infra job. That job exposes AutoDeployer's shared `rhel_vm` role to the AIOps
+infra playbook; AIOps calls it before application installation. No second VM
+provisioner or standalone wrapper is needed. CCNG installs only onto the existing
+target. Development setup remains separate from the AIOps workflow and teardown.
+See the [ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
+
+The configured VM `name` is its actual libvirt, DHCP and disk identity. An optional
+`inventory_alias` adds the same host to an in-memory group for application plays;
+it does not create a second VM or inventory host. The private CaC renders the
+corresponding target name into the AAP inventory at apply time, so later jobs
+using logical host `tra` need only their normal connection credentials. Apply
+that inventory binding before running the deployment workflow. Existing guests
+are preserved; changing source neither renames nor resizes them.
 
 ## Architecture
 
 ```
-            redhat.vXY  zabbix.vXY  ccng.vXY      (public DNS, Let's Encrypt,
+            redhat.vXY  zabbix.vXY  CCNG origin      (public DNS, Let's Encrypt,
                  |           |          |          nginx on the hypervisor;
                  |      Basic auth  Basic auth     zabbix/ccng behind Basic auth)
   hypervisor ----+-----------+----------+-------------------------------------
@@ -52,7 +60,8 @@ setup stays in the existing setup and project repositories. See the
    libvirt network "internal" (DHCP reservations, DNS <name>.<internal domain>)
      |-- zabbix       Zabbix 7.4 vendor appliance, configured by CaC
      |                (webhook media type -> AAP Event Stream, Basic auth)
-     |-- tra          Claude Code, linux-mcp, Zabbix MCP, CCNG (+ Codex)
+     |-- demo VM      Claude Code, linux-mcp, Zabbix MCP, CCNG (+ Codex)
+     |                (versioned VM identity, logical application target tra)
      |-- testserver1  monitored RHEL VM (Zabbix agent 2)
      '-- AAP VM       Event Stream -> rulebook activation -> job templates
 ```
@@ -145,7 +154,13 @@ armed nonce to `/api/panic`) and requires, in time: the 404, the EDA
 restore (200), the Zabbix trigger back to OK with a newer change time, a
 new button nonce (re-armed) and successful *Simulate Website Outage*,
 *Restore Website Content* and *Arm Demo Button* jobs. The agent-down
-scenario is a manual test.
+scenario is a manual test. Before changing application state, *AIOps - Deploy
+Claude and MCP* checks that the actual guest hostname equals the target selected
+by private CaC; it then exercises the existing three-MCP handshake. Run
+*AIOps - Deploy and test* after infrastructure and CaC apply: identity/connection
+failures or unsuccessful handshakes fail the workflow before CCNG installation.
+These checks do not replace clean CCNG browser/session acceptance and the manual
+agent-down scenario required before retiring CloudCLI.
 
 ## Configuration as code
 
@@ -157,6 +172,8 @@ private companion repository `aiops-selfhealing-demo-secrets`:
 - `inventory/`: hosts and variables of the AAP inventory *AIOps Inventory*.
   AAP reads them through the inventory source *AIOps Inventory from Git* with
   update on launch, so a pushed value is used by the next job without a CaC
+  apply. The selected demo VM name is an inventory-level CaC variable, rendered
+  for the target during content apply; changing that binding requires a CaC
   apply. No vault values there (secrets live in credentials).
 - Website job templates (Enable/Disable, Simulate Website Outage, Restore
   Website Content, Arm Demo Button) start without any sync: they use the

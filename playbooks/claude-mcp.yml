@@ -38,6 +38,13 @@
     claude_env:
       XDG_RUNTIME_DIR: "/run/user/{{ claude_user.uid }}"
   tasks:
+    # The logical inventory alias must reach the selected replacement guest,
+    # before application setup can change anything on that host.
+    - name: Verify the selected demo automation VM
+      ansible.builtin.assert:
+        that: ansible_facts.hostname == aiops_tra_vm_name
+        fail_msg: The logical TRA target must resolve to the demo VM selected by the AIOps configuration.
+
     - name: Install podman and git
       ansible.builtin.dnf:
         name: [podman, git]
