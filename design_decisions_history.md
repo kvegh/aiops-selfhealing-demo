@@ -8,6 +8,40 @@
 - Status: prepared locally, not pushed; pushed together with the AutoDeploy rename after the live AAP rename (needs per-run user approval).
 - Version 2.0.9. Implementation commit: `52e57dd`.
 
+## Separate demo automation from development — 2026-12-08 CET
+
+- Decision: the demo automation host stays in AIOps, colocated with its
+  matching AAP instance and hosting CCNG locally. General development uses a
+  separate, recreatable host with no fixed placement and its own CCNG origin.
+  Later memory sizing supersedes the initial demo allocation; concrete
+  deployment values remain in private configuration and companion records.
+- Final recovery clarification: use IaC and necessary information retrieved
+  from the project repositories. This supersedes the earlier file/application
+  backup baseline. No recurring backup job or full-chat-history restoration
+  is selected. Optional one-off transfer tooling remains deferred and is not
+  the source of truth.
+- Information boundary: public-safe material belongs in public repositories;
+  sensitive project information belongs in private companions, including
+  necessary project documentation. Keep secret values encrypted under existing
+  rules. Distill necessary chat and Beads facts into the appropriate existing
+  project documents; Beads remains the live tracker. A private docs-internal
+  directory is optional only when actual content needs it, not a new store.
+- CloudCLI: retire it from AIOps only after BOTH clean CCNG redeployment on
+  the NEW demo VM and successful AIOps demo functionality testing using it.
+  Preserve current code/runtime until then; unrelated CloudCLI uses are out
+  of scope. The gate retains the legacy path until the new demo works.
+- Reason and tradeoff: development must be recoverable independently of the
+  demo lifecycle. Repository-based recreation requires maintained IaC and
+  sufficient project knowledge, rather than copying all accumulated VM data.
+- Timing: exact user-message times are unavailable; final clarification
+  recorded 2026-12-08 05:57:32 CET.
+- Status: approved requirements, documentation only. No VM, name, inventory,
+  DNS, live resize, service, provider or credential change is implemented. No
+  recreation or CloudCLI-retirement implementation commit exists yet.
+- Pending: concrete development IaC, complete classified project information
+  and recreation verification. Development placement is intentionally
+  unrestricted; no recurring backup mechanism is awaiting selection.
+
 ## nginx test and reload run on every run — 2026-12-05 CET
 
 - Problem: test and reload were handlers. If `nginx -t` failed, the job stopped (intended). But the vhost file was already written, so the next run notified nothing and nginx kept the old config silently (happened on the first v34 deploy with the missing cache directory).

@@ -17,6 +17,23 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
   no allow-list). The session is watched live with Command Center NG
   (`ccng.vXY.<zone>`).
 
+## Approved host-role separation
+
+The user approved keeping the demo automation host under AIOps, colocated with
+its matching AAP instance and hosting CCNG for local sessions. Development uses
+a separate, recreatable host with no fixed placement and its own CCNG browser
+origin. Recreate it through Infrastructure as Code (IaC) and required
+information in the project repositories; no recurring backup or full-chat
+restoration is the baseline. Public repositories contain only public-safe
+information; sensitive project knowledge belongs in private companions, with
+secret values encrypted under the existing rules. Implementation remains
+pending; the diagram and playbooks below still describe the existing deployment.
+
+Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
+and successful AIOps demo functionality testing with it. Preserve its existing
+code and runtime until both conditions hold. See the
+[decision history](design_decisions_history.md#separate-demo-automation-from-development--2026-12-08-cet).
+
 ## Architecture
 
 ```
@@ -165,8 +182,8 @@ Full list with reasons: [`design_decisions_history.md`](design_decisions_history
   the fix itself; alarm context in the prompt, never the fix.
 - Clean Zabbix 7.4 appliance configured with community.zabbix; custom
   webhook to the authenticated Event Stream.
-- Claude watched with CCNG on the TRA, no output piping into AAP; CloudCLI
-  dropped.
+- Claude watched with CCNG on the demo host, no output piping into AAP;
+  legacy CloudCLI retirement follows the deployment and demo-test gate above.
 - linux-mcp from Red Hat's image (pinned digest), Zabbix MCP from the
   pinned upstream source; no custom MCP code.
 - Native credential types first, custom only where none exists; one vault
