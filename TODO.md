@@ -2,7 +2,7 @@
 
 - **Presenter extras (nice-to-have, user decision 2026-12-03 21:05 CET):**
   Zabbix map icons and the AAP jobs dashboard JavaScript of the 1.8.1 demo
-  (`archive/`) were dropped from the rewrite; bring them back as CaC if the
+  (`archive/` at commit `d50add1`) were dropped from the rewrite; bring them back as CaC if the
   presentation needs them (deferred Beads task).
 - **Secret rotation (separate step, user decision 2026-12-03 22:01 CET):**
   the values were moved unchanged; rotate the Event Stream login, Zabbix

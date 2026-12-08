@@ -1,5 +1,12 @@
 # Design decisions history
 
+## Old code archive removed (2.0.10) — 2026-12-08 06:24 CET
+
+User decision (2026-12-08 CET, in chat): `git rm` the `archive/` folder (1.8.1 code,
+155 files); it stays in the Git history (last present in `d50add1`). This follows
+the 2026-12-04 decision to drop archives once the rewrite is feature complete
+(full rebuild test passed 2026-12-05). README and TODO now name that commit.
+
 ## AutoDeploy references follow the rename (no NGNG names) — 2026-12-08 05:31 CET
 
 - Follows the user-approved AutoDeploy rename: the vault key `vaulted_controller_credentials_hactar_ng_ansible_ngng_ssh_key_data` is now `vaulted_controller_credentials_hypervisor_ssh_key_data` (`playbooks/aap-infra.yml`, `playbooks/zabbix-legacy.yml`); the inventory path and name `AutoDeploy` change in the private repository (0.7.1, `653e604`). Reference rename only, no behaviour change.

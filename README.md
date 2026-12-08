@@ -1,7 +1,7 @@
 # AIOps self-healing demo
 
-Version **2.0.9** (lean rewrite of 2026-12-03/04; the 1.8.1 code is kept
-read-only in [`archive/`](archive/)).
+Version **2.0.10** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+`archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
 
