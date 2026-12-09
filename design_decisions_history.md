@@ -1,5 +1,37 @@
 # Design decisions history
 
+## Permanent shared appliance administration (2.4.0) — 2026-12-09 CET
+
+User decisions: configure the existing shared AutoDeploy automation account and
+current SSH key automatically after Zabbix appliance VM deployment, keeping the
+setup simple. Replace the documented vendor root default with a generated safe
+password of exactly 78 characters, encrypted in the private AIOps repository.
+The user explicitly answered yes to the exact `NOPASSWD: ALL` approval request;
+this resolves the earlier native-review rejection for that privilege. Native
+SSH host-key policy is not overridden. No new key pair or package installation
+is approved or introduced.
+
+Implementation: dedicated SSH alias, protected vendor-root bootstrap when the
+shared login is unavailable, one account/key/sudo reconciliation on every run,
+verified shared-key/sudo access, then stable root hash rotation. Existing API
+connection variables remain separate. Agent choice:
+use small raw tasks with existing OS utilities because the probed vendor image
+has Python 3.6.8 and the selected core 2.20 requires target Python 3.9 or later;
+normal account/file modules cannot run. Adding another interpreter or execution
+environment was not selected. No persistent helper or new credential store is
+needed. Subsequent replacement of the management key needs its own recovery
+procedure; automatic rekey recovery is outside this change.
+
+The public/private website work published during this session was preserved by
+merges `237744e` and private `471efc6`. Existing generic VM changes remain intact.
+Eight offline regressions passed in the existing Ansible 2.20.10 EE, including
+real templating/shell syntax, multi-key quoting, hash update/no-op behavior,
+both authentication paths and successful-login reconciliation. The final
+playbook syntax check also passed with the existing libvirt 2.4.0 collection;
+its synthetic inventory produced a same-name host/group warning. No dependency
+was installed. Implementation commit will be recorded after the source commit;
+live deployment and guest shutdown remain unverified for this change.
+
 ## Shutdown and destroy by AutoDeploy's generic job templates (2.3.0) — 2026-12-09 08:40 CET
 
 User decisions (Karoly Vegh, 2026-12-08 and 2026-12-09 CET, in chat; recorded

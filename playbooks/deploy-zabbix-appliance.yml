@@ -4,16 +4,21 @@
 # its first play, whose facts on localhost it reads (configuration of the
 # -secrets checkout, connection of the hypervisor): aiops_infra_network,
 # aiops_infra_vm_dir, aiops_infra_image_dir, aiops_infra_wait_timeout,
-# zabbix_appliance_image, zabbix_appliance_vm.
+# zabbix_appliance_image, zabbix_appliance_vm, aiops_user, aiops_user_keys,
+# aiops_infra_ssh_key and the vaulted appliance root password hash/bootstrap
+# password.
 #
 # The VM's DHCP reservation on the internal network (so the network's DNS
 # answers <name>.<domain>), the appliance image downloaded and unpacked, the
 # VM created when it does not exist (disk <vm_dir>/<name>.qcow2), then a wait
-# for its frontend. The appliance is used as the vendor ships it (DHCP on its
-# first NIC); the Zabbix CaC job configures it through its API.
+# for its frontend. Guest setup adds the user-approved shared AutoDeploy
+# account, keys and existing sudo privileges, then rotates the vendor root
+# password. Zabbix itself is configured through its API. DHCP, sshd,
+# firewall and appliance packages are left as shipped.
 #
-# Rerunnable: a defined VM is never touched. Removed by AutoDeploy's generic
-# job template "AutoDeploy - Retire VMs" (catalog vm_variables, kind linux).
+# Rerunnable: an existing VM's disk is never recreated. Shared access and the
+# stable vaulted root password hash converge on every run. Removed by
+# AutoDeploy's generic "AutoDeploy - Retire VMs" job (kind linux).
 
 - name: Create the Zabbix appliance VM on the hypervisor
   hosts: hypervisor
@@ -89,3 +94,150 @@
         host: "{{ vm.ip }}"
         port: 80
         timeout: "{{ infra.aiops_infra_wait_timeout }}"
+
+- name: Add the appliance guest setup connection
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    # Keep guest SSH separate from the Zabbix API inventory host and its
+    # httpapi/Admin connection variables. Retain native SSH host-key policy.
+    - name: Add a dedicated SSH host for appliance setup
+      ansible.builtin.add_host:
+        name: zabbix-appliance-guest
+        groups: zabbix_appliance_ssh
+        ansible_connection: ansible.builtin.ssh
+        ansible_host: "{{ zabbix_appliance_vm.ip }}"
+        ansible_port: 22
+        ansible_ssh_timeout: 10
+        ansible_user: "{{ aiops_user }}"
+        ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
+
+# The stock appliance has Python 3.6.8; the selected core 2.20 requires
+# target Python 3.9+. Builtin user/file/copy and authorized_key cannot run
+# there. Use existing OS account/file tools through raw, with no installation.
+# Rationale and limits: ../README.md#zabbix-appliance-administration.
+- name: Configure permanent appliance administration
+  hosts: zabbix_appliance_ssh
+  gather_facts: false
+  become: true
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+  tasks:
+    # First try the final login. Keep the vendor root password until the
+    # shared key and sudo work, so an interrupted bootstrap can be retried.
+    - name: Try the configured automation login with sudo
+      ansible.builtin.raw: id -u
+      register: zabbix_automation_probe
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+
+    # This run's connection choice only, not a stored setup flag. Factory
+    # login recovers unfinished initial setup; it cannot recover lost keys
+    # after root rotation. Such recovery remains a separate operation.
+    - name: Select the bootstrap login only when shared access is unavailable
+      ansible.builtin.set_fact:
+        zabbix_bootstrap_required: >-
+          {{ zabbix_automation_probe.unreachable | default(false)
+             or zabbix_automation_probe.rc | default(1) != 0
+             or zabbix_automation_probe.stdout | default('') | trim != '0' }}
+
+    # Apply the same desired account/key/sudo state on every run. Only the
+    # connection changes: vendor root for bootstrap, shared key with sudo later.
+    - name: Converge the shared AutoDeploy account and access
+      become: "{{ not zabbix_bootstrap_required }}"
+      no_log: true  # bootstrap connection variables carry the vaulted password
+      vars:
+        ansible_user: "{{ 'root' if zabbix_bootstrap_required else infra.aiops_user }}"
+        ansible_password: "{{ infra.vaulted_aiops_zabbix_bootstrap_password if zabbix_bootstrap_required else none }}"
+        ansible_ssh_password_mechanism: ssh_askpass
+      block:
+        - name: Create the shared AutoDeploy account when absent
+          ansible.builtin.raw: |
+            set -eu
+            if ! getent passwd {{ infra.aiops_user | quote }} >/dev/null; then
+              useradd --create-home --shell /bin/bash {{ infra.aiops_user | quote }}
+              printf 'AIOPS_ACCOUNT_CHANGED\n'
+            fi
+          register: zabbix_account_setup
+          changed_when: "'AIOPS_ACCOUNT_CHANGED' in zabbix_account_setup.stdout"
+
+        - name: Install the current shared AutoDeploy public keys
+          ansible.builtin.raw: |
+            set -eu
+            account={{ infra.aiops_user | quote }}
+            group=$(id -gn "$account")
+            home=$(getent passwd "$account" | cut -d: -f6)
+            ssh_dir="$home/.ssh"
+            changed=0
+            if [ "$(stat -c '%a:%U:%G' "$ssh_dir" 2>/dev/null || true)" != "700:$account:$group" ]; then
+              install -Z -d -m 0700 -o "$account" -g "$group" "$ssh_dir"
+              changed=1
+            fi
+            temporary=$(mktemp)
+            trap 'rm -f "$temporary"' EXIT
+            printf '%s\n' {{ infra.aiops_user_keys | map('quote') | join(' ') }} > "$temporary"
+            if ! cmp -s "$temporary" "$ssh_dir/authorized_keys" ||
+               [ "$(stat -c '%a:%U:%G' "$ssh_dir/authorized_keys" 2>/dev/null || true)" != "600:$account:$group" ]; then
+              install -Z -m 0600 -o "$account" -g "$group" "$temporary" "$ssh_dir/authorized_keys"
+              changed=1
+            fi
+            if [ "$changed" = 1 ]; then printf 'AIOPS_KEYS_CHANGED\n'; fi
+          register: zabbix_key_setup
+          changed_when: "'AIOPS_KEYS_CHANGED' in zabbix_key_setup.stdout"
+
+        # Reuse the current shared-account policy from AutoDeploy's
+        # rhel_vm role, as explicitly selected by the user.
+        - name: Grant the existing shared-account sudo privileges
+          ansible.builtin.raw: |
+            set -eu
+            account={{ infra.aiops_user | quote }}
+            destination="/etc/sudoers.d/$account"
+            temporary=$(mktemp)
+            trap 'rm -f "$temporary"' EXIT
+            printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$account" > "$temporary"
+            visudo -cf "$temporary" >/dev/null
+            if ! cmp -s "$temporary" "$destination" ||
+               [ "$(stat -c '%a:%U:%G' "$destination" 2>/dev/null || true)" != '440:root:root' ]; then
+              install -Z -m 0440 -o root -g root "$temporary" "$destination"
+              printf 'AIOPS_SUDO_CHANGED\n'
+            fi
+          register: zabbix_sudo_setup
+          changed_when: "'AIOPS_SUDO_CHANGED' in zabbix_sudo_setup.stdout"
+
+    - name: Close the setup connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Verify the shared key login with sudo
+      ansible.builtin.raw: id -u
+      register: zabbix_automation_verified
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+
+    - name: Require verified shared access before changing root credentials
+      ansible.builtin.assert:
+        that:
+          - not (zabbix_automation_verified.unreachable | default(false))
+          - zabbix_automation_verified.rc | default(1) == 0
+          - zabbix_automation_verified.stdout | default('') | trim == '0'
+        quiet: true
+        fail_msg: Shared key login and sudo must work before root password rotation.
+
+    # Stable Vault hash: no rerandomization and no change on the next run.
+    # This task runs as the shared account with sudo, outside root-login vars.
+    - name: Replace the vendor root password with the stable vaulted hash
+      ansible.builtin.raw: |
+        set -eu
+        entry=$(getent shadow root)
+        current_hash=${entry#*:}
+        current_hash=${current_hash%%:*}
+        if [ "$current_hash" != {{ infra.vaulted_aiops_zabbix_root_password_hash | quote }} ]; then
+          printf '%s:%s\n' root {{ infra.vaulted_aiops_zabbix_root_password_hash | quote }} | chpasswd --encrypted
+          printf 'AIOPS_ROOT_PASSWORD_CHANGED\n'
+        fi
+      register: zabbix_root_password_setup
+      changed_when: "'AIOPS_ROOT_PASSWORD_CHANGED' in zabbix_root_password_setup.stdout"
+      no_log: true

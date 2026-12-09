@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.3.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.4.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -86,7 +86,7 @@ authenticated Event Stream.
 | Playbook | Job template / runner | Purpose |
 |---|---|---|
 | `aap-infra.yml` | AutoDeploy deployer, infra node | RHEL VMs by the shared AutoDeploy role `rhel_vm` (reservation, registration, root growth, update: at creation only), public DNS, certificates, vhosts, Basic auth |
-| `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Zabbix VM from the vendor appliance (not RHEL): reservation, image, VM, frontend wait |
+| `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared automation account/key/sudo, root-password rotation and frontend wait |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
 | `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
 | `demo_website.yml` | AIOps - Enable / Disable Demo Website | Button page or placeholder, button webhook target, arming |
@@ -145,6 +145,49 @@ config left unloaded by an earlier failed run becomes active on the next run.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
+
+## Zabbix appliance administration
+
+Appliance deployment configures the same automation account, current public
+keys and passwordless sudo policy as the other AutoDeploy VMs. These shared
+inputs come from the AutoDeploy private configuration; no extra key pair or
+per-VM root login is added to the generic shutdown job. The user explicitly
+approved the matching `NOPASSWD: ALL` privilege on 9 December 2026.
+
+The playbook uses a separate SSH inventory alias, preserving the existing
+Zabbix HTTP API host and credentials. It first tries the final shared key and
+sudo login, bootstraps through the vendor root login when necessary, verifies
+shared access, and applies the stable vaulted root-password hash last. Root's
+new password is generated once and stored encrypted in the private AIOps
+repository, alongside its stable hash and encrypted bootstrap credential.
+Guest administration runs after VM creation and also on an existing VM; it
+reconciles the configured account, key set, file modes and sudo rule once on
+every run, and does not replace that VM's disk.
+
+The tested vendor appliance has Python 3.6.8, while the selected Ansible core
+2.20 requires target Python 3.9 or later. Native account/file modules cannot
+run there. Small `ansible.builtin.raw` tasks use the appliance's existing
+account and file utilities; no Python or other package is installed. Commands
+quote configured values, validate sudoers before installation, protect
+credentials with `no_log`, and do not override the native SSH host-key policy.
+See the [core support matrix](https://docs.ansible.com/projects/ansible-core/2.20/reference_appendices/release_and_maintenance.html#ansible-core-support-matrix)
+and [raw module documentation](https://docs.ansible.com/projects/ansible-core/2.20/collections/ansible/builtin/raw_module.html).
+
+Run the bootstrap regression checks inside the existing Ansible 2.20 execution
+environment from the repository root:
+
+```sh
+python3 -m unittest discover -s tests -p test_zabbix_appliance_bootstrap.py -v
+```
+
+These use synthetic values and shell-function stand-ins; they make no guest or
+account changes. Live verification uses the normal AAP use-case infra job:
+require shared-key login and sudo UID 0, rerun to check unchanged configuration,
+and test guest shutdown through AutoDeploy. Use the existing protected CaC and
+Vault credentials on the authorized test AAP. A completed offline check does
+not establish live provisioning, root-password replacement or shutdown.
+Automatic recovery after replacing the management key is outside this setup:
+the vendor bootstrap password no longer works after root rotation.
 
 ## Demo
 
