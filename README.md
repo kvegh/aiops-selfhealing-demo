@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.2.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.3.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -96,8 +96,16 @@ authenticated Event Stream.
 | `claude-mcp.yml` | AIOps - Deploy Claude and MCP | Claude Code (pinned), Vertex AI login, guardrails, MCP servers |
 | `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
 | `functional-test.yml` | AIOps - Functional Test | Website scenario end to end (below) |
-| `destroy.yml` | AIOps - Destroy VMs | Unregister, destroy the VMs and disks |
 | `zabbix-legacy.yml` | by hand | TEMPORARY: legacy Zabbix copy as reference (see below) |
+
+Shutdown and removal of the VMs (zabbix, `tra-aiops-<vXY>`, testserver1)
+are AutoDeploy's generic job templates on every AAP since 2.3.0 (user
+decision 2026-12-09; replace the former "AIOps - Destroy VMs"): "AutoDeploy -
+Shutdown VMs" and "AutoDeploy - Retire VMs" with use case "AIOps
+self-healing" and the VM names or `all`. Retire unregisters the RHEL VMs
+from Red Hat, then removes VMs, disks, DHCP entries and AAP inventory hosts;
+the deployer creates them again. VM lists: `aiops_infra_rhel_vms` and
+`zabbix_appliance_vm` of the private `aap-infra/` (catalog `vm_variables`).
 
 Collections: [`collections/requirements.yml`](collections/requirements.yml)
 (certified first, community where no certified module exists; resolved
@@ -124,8 +132,8 @@ config left unloaded by an earlier failed run becomes active on the next run.
    shared role `rhel_vm` of the AutoDeploy repository (the deployer puts its
    `playbooks/roles` into `ANSIBLE_ROLES_PATH`; a manual run of
    `aap-infra.yml` needs the same). A VM is set up (registered, grown,
-   updated) only when it is created; a newer patch level means destroying
-   and recreating it.
+   updated) only when it is created; a newer patch level means retiring
+   ("AutoDeploy - Retire VMs") and recreating it.
 3. On the target AAP run the workflow **AIOps - Deploy and test**:
    sync block (Project Sync of *AIOps Self-Healing* and *AIOps CaC*,
    Inventory Source Sync of *AIOps Inventory from Git*, in parallel) ->
@@ -195,7 +203,7 @@ repository, never copied.
 
 | Credential | Type | Used by |
 |---|---|---|
-| AIOps Hypervisor SSH | Machine (AutoDeploy key) | website, destroy |
+| AIOps Hypervisor SSH | Machine (AutoDeploy key) | website |
 | AIOps Guest SSH | Machine (same key) | agent, Claude, CCNG node |
 | AIOps AAP API | Red Hat Ansible Automation Platform (deployer token) | Zabbix (Event Stream lookup), website (public name, webhook key), Claude (job list, AAP MCP), test |
 | AIOps Zabbix API | custom: Admin + read-only MCP passwords | Zabbix, Claude, test |

@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Shutdown and destroy by AutoDeploy's generic job templates (2.3.0) — 2026-12-09 08:40 CET
+
+User decisions (Karoly Vegh, 2026-12-08 and 2026-12-09 CET, in chat; recorded
+in Beads bead-wd-4gak): deploy stays per OS ("AutoDeploy - Deploy RHEL VMs",
+"AutoDeploy - Deploy Windows VMs"); ONE generic OS-independent "AutoDeploy -
+Shutdown VMs" (guest shutdown via SSH or WinRM, wait at most 1 min, ACPI, wait
+at most 1 min, power off; login failures do not stop the escalation) and ONE
+generic "AutoDeploy - Retire VMs" (RHEL: rhc unregister if reachable; then
+power off at once and remove disk(s), Windows NVRAM and stage snapshot files
+`<name>-*`, DHCP entry, AAP inventory hosts and DNS records if any); retire
+never touches the Git CaC (the architecture defines the VMs; retire is for
+redeploy); they replace the projects' own shutdown/destroy jobs, removed in
+the same release; the job templates come from AutoDeploy's base content.
+
+Change: `playbooks/destroy.yml` removed; "AutoDeploy - Retire VMs" and
+"AutoDeploy - Shutdown VMs" with use case "AIOps self-healing" replace "AIOps -
+Destroy VMs" (retire also removes the DHCP entries and AAP inventory hosts;
+the deployer recreates them). Comments in `aap-infra.yml` and
+`deploy-zabbix-appliance.yml` and the README updated. The Zabbix appliance is
+kind `linux` (no Red Hat registration; agent choice). TRA-dev stays outside:
+the lists are the private `aiops_infra_rhel_vms` and `zabbix_appliance_vm`.
+
 ## 2026-12-08 18:09:40 CET — Bind the demo VM identity through the shared provisioner (2.2.0)
 
 - User decisions: AIOps deploys its own versioned demo automation VM through

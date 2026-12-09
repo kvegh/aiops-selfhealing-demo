@@ -12,7 +12,8 @@
 # for its frontend. The appliance is used as the vendor ships it (DHCP on its
 # first NIC); the Zabbix CaC job configures it through its API.
 #
-# Rerunnable: a defined VM is never touched. Removed by playbooks/destroy.yml.
+# Rerunnable: a defined VM is never touched. Removed by AutoDeploy's generic
+# job template "AutoDeploy - Retire VMs" (catalog vm_variables, kind linux).
 
 - name: Create the Zabbix appliance VM on the hypervisor
   hosts: hypervisor

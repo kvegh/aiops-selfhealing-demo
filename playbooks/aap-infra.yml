@@ -36,7 +36,9 @@
 # Rerunnable: a defined VM is left as it is (no reservation, setup or update
 # change), an existing certificate is kept, the website pages are not
 # overwritten (the lifecycle jobs own them).
-# The VMs are removed by playbooks/destroy.yml (job template), not here.
+# The VMs are shut down and retired by AutoDeploy's generic job templates
+# "AutoDeploy - Shutdown VMs" / "AutoDeploy - Retire VMs" (catalog
+# vm_variables: aiops_infra_rhel_vms, zabbix_appliance_vm), not here.
 #
 # Needs in the execution environment: the role rhel_vm in ANSIBLE_ROLES_PATH
 # (the AutoDeploy deployer sets it to its checkout's playbooks/roles; set it
@@ -175,7 +177,7 @@
   ansible.builtin.import_playbook: deploy-zabbix-appliance.yml
 
 # Only VMs created in this run: Red Hat registration (dnf content for the TRA
-# tools and the Zabbix agent; destroy.yml unregisters again), root growth,
+# tools and the Zabbix agent; AutoDeploy - Retire VMs unregisters again), root growth,
 # full update, reboot if needed.
 - name: Set up the new RHEL VMs
   hosts: rhel_vm_created
