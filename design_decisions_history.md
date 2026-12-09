@@ -2575,3 +2575,19 @@ Cloud CLI retirement remains gated on complete replacement acceptance.
 The functional test used source `8ecdaae321db71835f85341ea35814c145425a02`;
 later public commits in this rollout changed documentation only. Configuration
 implementations remain the private companion commits recorded above.
+
+
+## 2026-12-09 21:00 CET — Confirm browser first sign-in
+
+The operator confirmed successful Basic authentication and creation of the
+first application password. The live public session-status endpoint returns
+HTTP 200 and omits the setup fields, as the deployed CCNG source specifies
+once a password exists. This resolves the first-sign-in condition; it does
+not yet verify the separate CCNG-observed agent-down scenario.
+
+No application password, cookie or authenticated session was read, chosen,
+reset or created by the agent. The existing operator verifier correction is
+preserved in private CaC. Agent-down preflight has resumed on the selected
+deployment. Cloud CLI retirement remains gated on full replacement acceptance.
+This records user confirmation and read-only evidence, without executable or
+configuration changes. Exact user-message time is unavailable.

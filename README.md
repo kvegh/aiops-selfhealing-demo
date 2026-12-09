@@ -29,8 +29,9 @@ restoration is the baseline. Public repositories contain only public-safe
 information; sensitive project knowledge belongs in private companions, with
 secret values encrypted under the existing rules. The selected existing-guest
 rollout passed versioned HTTPS, application deployment and automated website
-recovery checks. Browser first sign-in and the CCNG-observed agent-down scenario
-remain pending; fresh VM recreation was not exercised by that rollout.
+recovery checks. The operator confirmed successful Basic authentication and
+first application-password setup. The CCNG-observed agent-down scenario remains
+pending; fresh VM recreation was not exercised by that rollout.
 
 Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
 and successful AIOps demo functionality testing with it. Preserve its existing
