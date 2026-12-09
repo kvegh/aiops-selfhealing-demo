@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.4.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.4.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -148,6 +148,32 @@ config left unloaded by an earlier failed run becomes active on the next run.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
+
+## Frontend authentication updates
+
+Use the existing **Deploy UseCase AAP infra** job with the deployer's optional
+`usecase_infra_tags` input to update only the protected frontend authentication
+file from private CaC:
+
+```yaml
+usecase_name: AIOps self-healing
+usecase_target_aap: aap27-vXY
+usecase_infra_tags: aiops_frontend_auth
+```
+
+This selects target preparation, the existing protected Basic-auth file copy,
+and temporary SSH-key cleanup. VM creation, appliance administration, DNS,
+certificates, vhost changes and nginx reload are not selected. Nginx reads the
+authentication file for each request, so changing that file needs no reload.
+The optional deployer filter must be available; omitted filters retain the full
+infrastructure run. Verify the selected task list before launching a filtered
+job, then check the normal protected HTTPS sign-in. Never put credentials in
+launch variables or public documentation.
+
+Offline task selection passed with the existing core 2.20.10 execution
+environment: only target preparation, the auth copy and cleanup were selected;
+`--tags all` retained the normal infrastructure tasks. A normal filtered AAP
+apply and the protected HTTPS sign-in still require live verification.
 
 ## Zabbix appliance administration
 
