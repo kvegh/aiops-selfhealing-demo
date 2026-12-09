@@ -33,10 +33,9 @@ must include protected first sign-in, website recovery and the Claude recovery
 session displayed in CCNG. Distinguish existing-guest verification from fresh
 VM recreation.
 
-New deployments use the CCNG 2.x branch. The CCNG project owns its deployment
-automation. Use that project's published 2.x Git ref when the corresponding
-automation is available. The branch policy does not itself verify automation
-readiness or schedule an upgrade of existing installations.
+New CCNG deployments use `main`. This supersedes the earlier 2.x-branch
+selection. The CCNG project owns its deployment automation. An existing
+installation is upgraded only through its separately authorized deployment.
 
 Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
 and successful AIOps demo functionality testing with it. Preserve its existing

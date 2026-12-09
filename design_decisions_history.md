@@ -2612,3 +2612,15 @@ published ref supplied by that project when its automation is available.
 This decision does not establish implementation readiness or authorize an
 upgrade of an existing installation. Exact user-message time is unavailable;
 this is the recording time. No executable or configuration content changes.
+
+
+## 2026-12-09 22:34 CET — Deploy CCNG main
+
+The user's new instruction is to deploy `main`, superseding the earlier
+2.x-branch selection. The released CCNG 2.0.0 is on main. New deployments
+follow that moving branch; no release tag is selected as a deployment pin.
+CCNG owns its deployment automation. This policy does not upgrade an existing
+installation or bypass the installer's migration checks. Public documentation
+contains this generic policy only; runtime receipts remain private. Exact
+user-message time is unavailable; this is the recording time. Documentation
+only; no executable or configuration content changes.
