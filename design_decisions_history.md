@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Limit frontend authentication updates (2.4.1) — 2026-12-09 19:59 CET
+
+The user-authorized frontend login correction requires applying its protected
+private CaC without selecting unrelated infrastructure or appliance
+administration. Add the standard `aiops_frontend_auth` tag only to target
+preparation, the existing protected Basic-auth copy task and temporary SSH-key
+cleanup. The paired deployer correction forwards an optional tag selection; an
+unfiltered run keeps the full infrastructure behavior. No helper, component,
+credential source or service restart is added.
+
+The password file is read per request, so this correction needs no nginx reload.
+VM, DNS, certificate and appliance tasks remain untagged; imported appliance
+plays gather no facts and contain no explicit `always` tags. Offline
+`--list-tasks` with the existing core 2.20.10 execution environment and cached
+`community.libvirt` 2.4.0 selected exactly 13 preparation/auth/cleanup tasks;
+every unrelated play selected no tasks. Default `--tags all` retained the
+normal infrastructure tasks. The YAML data comparison confirmed only the three
+tag additions. No credentials were mounted and no task or network operation
+was executed. Live authentication validation is pending. Implementation:
+`fce0bce03018408eba8fc867e2e8364fae1253d6`.
+
 ## Publish permanent appliance administration — 2026-12-09 19:30 CET
 
 The user explicitly approved publication of the prepared AutoDeploy/AIOps
