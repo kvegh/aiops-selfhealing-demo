@@ -2473,3 +2473,19 @@ correction. New-origin runtime and browser acceptance remain pending. Exact
 user-message time is unavailable. Related private implementation IDs will be
 recorded here: AIOps configuration `140b21a144ee64fa20d5a1f079702104c66839be`;
 CCNG configuration `26e5e265cfe8b7a66ae897cbbc3acbb57737e430`.
+
+
+## 2026-12-09 18:49 CET — Record bounded versioned-frontend verification
+
+The versioned frontend was applied through the existing infrastructure and
+application jobs. A transient certificate-authority DNS NXDOMAIN was investigated
+against provider, public and authoritative DNS before one successful retry.
+Validated HTTPS, the nginx reverse proxy, CCNG 1.53.0 and Codex login passed.
+The automated website test passed both recovery rounds and the disabled-button
+regression. Existing guests were preserved; this was not fresh-VM provisioning.
+Browser first sign-in and the CCNG-observed agent-down scenario remain pending.
+Cloud CLI retirement remains gated on complete replacement acceptance.
+
+The functional test used source `8ecdaae321db71835f85341ea35814c145425a02`;
+later public commits in this rollout changed documentation only. Configuration
+implementations remain the private companion commits recorded above.
