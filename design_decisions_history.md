@@ -2510,3 +2510,20 @@ not claim a production migration, full infrastructure run, browser rendering
 acceptance or a rerun of the separate agent remediation scenario. The existing
 local infrastructure syntax dependency gap remains documented above. Exact
 target details and job receipts are kept only in the private companion.
+
+
+## 2026-12-09 CET — Use a deployment-scoped CCNG browser origin
+
+The user requires each vXY deployment to have its own AIOps CCNG DNS name.
+The private companion derives the record from the selected deployment version;
+its existing nginx reverse proxy and the CCNG application origin must agree.
+This supersedes the earlier unversioned frontend choice. Development retains
+its own versioned origin and belongs to a separate project. No additional proxy,
+provisioner, credential source or development deployment is introduced.
+
+This public change documents the interface only; configuration stays in private
+companions. The preceding deployment workflow passed before the hostname
+correction. New-origin runtime and browser acceptance remain pending. Exact
+user-message time is unavailable. Related private implementation IDs will be
+recorded here: AIOps configuration `140b21a144ee64fa20d5a1f079702104c66839be`;
+CCNG configuration `26e5e265cfe8b7a66ae897cbbc3acbb57737e430`.

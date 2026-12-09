@@ -15,7 +15,8 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
   servers (Zabbix read-only, linux-mcp read-only, AAP) and fixes the root
   cause by launching an existing AAP job template it picks itself (no hint,
   no allow-list). The session is watched live with Command Center NG
-  at its configured HTTPS browser origin.
+  at its versioned HTTPS browser origin, `ccng-aiops.vXY.<zone>`. The existing
+  nginx reverse proxy forwards that deployment name to the demo host.
 
 ## Approved host-role separation
 
