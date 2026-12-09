@@ -29,7 +29,7 @@ real templating/shell syntax, multi-key quoting, hash update/no-op behavior,
 both authentication paths and successful-login reconciliation. The final
 playbook syntax check also passed with the existing libvirt 2.4.0 collection;
 its synthetic inventory produced a same-name host/group warning. No dependency
-was installed. Implementation commit will be recorded after the source commit;
+was installed. Implementation commit: `0c73b1596a8b4d8b0f20fe4b6dad2cba77f59fd9`;
 live deployment and guest shutdown remain unverified for this change.
 
 ## Shutdown and destroy by AutoDeploy's generic job templates (2.3.0) — 2026-12-09 08:40 CET
