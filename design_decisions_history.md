@@ -2591,3 +2591,24 @@ preserved in private CaC. Agent-down preflight has resumed on the selected
 deployment. Cloud CLI retirement remains gated on full replacement acceptance.
 This records user confirmation and read-only evidence, without executable or
 configuration changes. Exact user-message time is unavailable.
+
+
+## 2026-12-09 22:03 CET — Keep current deployment acceptance evidence private
+
+Apply the existing public/private information boundary to the README: give the
+generic acceptance procedure here and keep deployment-specific status and
+runtime receipts in the private companion. Replace the stale live-status
+paragraph with that procedure. No new runtime evidence, environment values,
+job references or test timings are added to public source by this update.
+No executable or configuration content changes.
+
+
+## 2026-12-09 22:03 CET — Use CCNG 2.x for new deployments
+
+The user selected the CCNG 2.x branch for new deployments. The CCNG project
+owns the matching deployment automation; this consumer does not duplicate its
+implementation. Record the forward-looking branch policy and consume the
+published ref supplied by that project when its automation is available.
+This decision does not establish implementation readiness or authorize an
+upgrade of an existing installation. Exact user-message time is unavailable;
+this is the recording time. No executable or configuration content changes.

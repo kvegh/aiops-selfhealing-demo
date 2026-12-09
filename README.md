@@ -27,11 +27,16 @@ origin. Recreate it through Infrastructure as Code (IaC) and required
 information in the project repositories; no recurring backup or full-chat
 restoration is the baseline. Public repositories contain only public-safe
 information; sensitive project knowledge belongs in private companions, with
-secret values encrypted under the existing rules. The selected existing-guest
-rollout passed versioned HTTPS, application deployment and automated website
-recovery checks. The operator confirmed successful Basic authentication and
-first application-password setup. The CCNG-observed agent-down scenario remains
-pending; fresh VM recreation was not exercised by that rollout.
+secret values encrypted under the existing rules. Keep deployment-specific
+acceptance status and runtime receipts in the private companion. Acceptance
+must include protected first sign-in, website recovery and the Claude recovery
+session displayed in CCNG. Distinguish existing-guest verification from fresh
+VM recreation.
+
+New deployments use the CCNG 2.x branch. The CCNG project owns its deployment
+automation. Use that project's published 2.x Git ref when the corresponding
+automation is available. The branch policy does not itself verify automation
+readiness or schedule an upgrade of existing installations.
 
 Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
 and successful AIOps demo functionality testing with it. Preserve its existing
