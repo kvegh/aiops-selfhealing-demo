@@ -25,7 +25,7 @@ warning. The first temporary check needed native Play/Block parents for its
 Task evaluator; correcting that test setup required no production change.
 No dependencies were installed. Full-playbook syntax retains the previously
 reported local collection gap. Live apply/DNS/TLS verification remains separate.
-The implementation commit reference will be added after the source commit.
+Implementation commit: `aa4223ad961a4002da90cd9b07cbd8847a255b42`.
 
 
 ## Fresh test TRA compatibility with CCNG 2.x — 2026-12-09 23:14 CET
