@@ -25,7 +25,8 @@ attempt needed test-only recursive trust tagging for core 2.20; the repair did
 not change production behavior. Full-playbook syntax validation was blocked
 by an already-required collection absent from this local image; no dependencies
 were installed. Live login, MCP and recovery acceptance remain unverified.
-Implementation commit references will be added after the implementation commits.
+Implementation commit: `73990eb2fafe3d755fdc928c6c416cd128a23e09`. Publication and live
+acceptance are separate steps; this entry records local source verification.
 
 
 ## Publish permanent appliance administration — 2026-12-09 19:30 CET
