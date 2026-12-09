@@ -2471,4 +2471,5 @@ This public change documents the interface only; configuration stays in private
 companions. The preceding deployment workflow passed before the hostname
 correction. New-origin runtime and browser acceptance remain pending. Exact
 user-message time is unavailable. Related private implementation IDs will be
-recorded after their commits exist.
+recorded here: AIOps configuration `140b21a144ee64fa20d5a1f079702104c66839be`;
+CCNG configuration `26e5e265cfe8b7a66ae897cbbc3acbb57737e430`.
