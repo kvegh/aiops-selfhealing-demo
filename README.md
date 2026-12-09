@@ -27,12 +27,15 @@ origin. Recreate it through Infrastructure as Code (IaC) and required
 information in the project repositories; no recurring backup or full-chat
 restoration is the baseline. Public repositories contain only public-safe
 information; sensitive project knowledge belongs in private companions, with
-secret values encrypted under the existing rules. The earlier existing-guest
-CCNG 1.53 rollout passed versioned HTTPS,
-application deployment, automated website recovery and automatic agent-down
-recovery. The user confirmed browser first sign-in and CCNG session visibility.
-That historical result did not exercise fresh VM recreation or CCNG 2.x;
-verification of the newly approved fresh test rebuild remains pending.
+secret values encrypted under the existing rules. Keep deployment-specific
+acceptance status and runtime receipts in the private companion. Acceptance
+must include protected first sign-in, website recovery and the Claude recovery
+session displayed in CCNG. Distinguish existing-guest verification from fresh
+VM recreation.
+
+New CCNG deployments use `main`. This supersedes the earlier 2.x-branch
+selection. The CCNG project owns its deployment automation. An existing
+installation is upgraded only through its separately authorized deployment.
 
 Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
 and successful AIOps demo functionality testing with it. Preserve its existing
@@ -92,8 +95,10 @@ CCNG's source project and `command_center_revision` must select the approved
 
 Offline layout regressions run with the project's core 2.20 execution environment:
 `python3 -m unittest discover -s tests -p test_claude_layout.py -v`.
-They render the actual setup and EDA task paths/environments with generic inputs;
-they do not establish native login, MCP reachability or CCNG session visibility.
+The test-only Python uses native Ansible Templar to render actual task values
+with generic inputs, which ordinary syntax checks do not render. It uses the
+existing standard library, PyYAML and Ansible core; it is not a runtime helper.
+These checks do not establish login, MCP reachability or CCNG session visibility.
 After deployment, require the normal three-server MCP handshake, the deployed
 website functional test and automatic agent-down recovery. Browser first sign-in
 and user-confirmed CCNG session visibility remain separate acceptance checks.
@@ -168,6 +173,32 @@ config left unloaded by an earlier failed run becomes active on the next run.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
+
+## Frontend authentication updates
+
+Use the existing **Deploy UseCase AAP infra** job with the deployer's optional
+`usecase_infra_tags` input to update only the protected frontend authentication
+file from private CaC:
+
+```yaml
+usecase_name: AIOps self-healing
+usecase_target_aap: aap27-vXY
+usecase_infra_tags: aiops_frontend_auth
+```
+
+This selects target preparation, the existing protected Basic-auth file copy,
+and temporary SSH-key cleanup. VM creation, appliance administration, DNS,
+certificates, vhost changes and nginx reload are not selected. Nginx reads the
+authentication file for each request, so changing that file needs no reload.
+The optional deployer filter must be available; omitted filters retain the full
+infrastructure run. Verify the selected task list before launching a filtered
+job, then check the normal protected HTTPS sign-in. Never put credentials in
+launch variables or public documentation.
+
+Offline task selection passed with the existing core 2.20.10 execution
+environment: only target preparation, the auth copy and cleanup were selected;
+`--tags all` retained the normal infrastructure tasks. A normal filtered AAP
+apply and the protected HTTPS sign-in still require live verification.
 
 ## Zabbix appliance administration
 

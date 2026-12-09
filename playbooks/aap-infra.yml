@@ -50,6 +50,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  tags: [aiops_frontend_auth]
   tasks:
     - name: Require the AutoDeploy private checkout from the deployer
       ansible.builtin.assert:
@@ -322,6 +323,7 @@
         - {src: content.html.j2, dest: content.html}
 
     - name: Write the Basic-auth file of the proxied frontends
+      tags: [aiops_frontend_auth]
       ansible.builtin.copy:
         content: "{{ infra.vaulted_aiops_frontend_htpasswd }}\n"
         dest: "{{ htpasswd_file }}"
@@ -385,6 +387,7 @@
       loop: "{{ [aiops_website_hostname] + aiops_proxies | map(attribute='fqdn') | list }}"
 
     - name: Remove the SSH private key file
+      tags: [aiops_frontend_auth]
       ansible.builtin.file:
         path: "{{ aiops_infra_ssh_key.path }}"
         state: absent

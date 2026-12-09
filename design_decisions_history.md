@@ -29,6 +29,28 @@ Implementation commit: `73990eb2fafe3d755fdc928c6c416cd128a23e09`. Publication a
 acceptance are separate steps; this entry records local source verification.
 
 
+
+## Limit frontend authentication updates (2.4.1) — 2026-12-09 19:59 CET
+
+The user-authorized frontend login correction requires applying its protected
+private CaC without selecting unrelated infrastructure or appliance
+administration. Add the standard `aiops_frontend_auth` tag only to target
+preparation, the existing protected Basic-auth copy task and temporary SSH-key
+cleanup. The paired deployer correction forwards an optional tag selection; an
+unfiltered run keeps the full infrastructure behavior. No helper, component,
+credential source or service restart is added.
+
+The password file is read per request, so this correction needs no nginx reload.
+VM, DNS, certificate and appliance tasks remain untagged; imported appliance
+plays gather no facts and contain no explicit `always` tags. Offline
+`--list-tasks` with the existing core 2.20.10 execution environment and cached
+`community.libvirt` 2.4.0 selected exactly 13 preparation/auth/cleanup tasks;
+every unrelated play selected no tasks. Default `--tags all` retained the
+normal infrastructure tasks. The YAML data comparison confirmed only the three
+tag additions. No credentials were mounted and no task or network operation
+was executed. Live authentication validation is pending. Implementation:
+`fce0bce03018408eba8fc867e2e8364fae1253d6`.
+
 ## Publish permanent appliance administration — 2026-12-09 19:30 CET
 
 The user explicitly approved publication of the prepared AutoDeploy/AIOps
@@ -2583,3 +2605,52 @@ Cloud CLI retirement remains gated on complete replacement acceptance.
 The functional test used source `8ecdaae321db71835f85341ea35814c145425a02`;
 later public commits in this rollout changed documentation only. Configuration
 implementations remain the private companion commits recorded above.
+
+
+## 2026-12-09 21:00 CET — Confirm browser first sign-in
+
+The operator confirmed successful Basic authentication and creation of the
+first application password. The live public session-status endpoint returns
+HTTP 200 and omits the setup fields, as the deployed CCNG source specifies
+once a password exists. This resolves the first-sign-in condition; it does
+not yet verify the separate CCNG-observed agent-down scenario.
+
+No application password, cookie or authenticated session was read, chosen,
+reset or created by the agent. The existing operator verifier correction is
+preserved in private CaC. Agent-down preflight has resumed on the selected
+deployment. Cloud CLI retirement remains gated on full replacement acceptance.
+This records user confirmation and read-only evidence, without executable or
+configuration changes. Exact user-message time is unavailable.
+
+
+## 2026-12-09 22:03 CET — Keep current deployment acceptance evidence private
+
+Apply the existing public/private information boundary to the README: give the
+generic acceptance procedure here and keep deployment-specific status and
+runtime receipts in the private companion. Replace the stale live-status
+paragraph with that procedure. No new runtime evidence, environment values,
+job references or test timings are added to public source by this update.
+No executable or configuration content changes.
+
+
+## 2026-12-09 22:03 CET — Use CCNG 2.x for new deployments
+
+The user selected the CCNG 2.x branch for new deployments. The CCNG project
+owns the matching deployment automation; this consumer does not duplicate its
+implementation. Record the forward-looking branch policy and consume the
+published ref supplied by that project when its automation is available.
+This decision does not establish implementation readiness or authorize an
+upgrade of an existing installation. Exact user-message time is unavailable;
+this is the recording time. No executable or configuration content changes.
+
+
+## 2026-12-09 22:34 CET — Deploy CCNG main
+
+The user's new instruction is to deploy `main`, superseding the earlier
+2.x-branch selection. The released CCNG 2.0.0 is on main. New deployments
+follow that moving branch; no release tag is selected as a deployment pin.
+CCNG owns its deployment automation. This policy does not upgrade an existing
+installation or bypass the installer's migration checks. Public documentation
+contains this generic policy only; runtime receipts remain private. Exact
+user-message time is unavailable; this is the recording time. Documentation
+only; no executable or configuration content changes.

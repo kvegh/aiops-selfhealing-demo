@@ -2,6 +2,7 @@
 
 Uses generic inputs and the existing core 2.20 execution environment only.
 No Claude process, login, MCP endpoint or deployed host is contacted.
+Supporting-code purpose: README.md#architecture.
 """
 
 from pathlib import Path
