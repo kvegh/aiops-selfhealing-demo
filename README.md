@@ -155,13 +155,54 @@ After a content rerun that recreates the Event Stream (new URL), run
   job ends with Claude's report, the jobs it launched and the Zabbix
   recovery. Watch only; do not type into the EDA-run session.
 
+## Website updates
+
+Website playbooks and `web/*.j2` are delivered by the same AAP project
+checkout. Do not fetch a separate moving Git branch for page files: an older
+playbook can otherwise receive incompatible newer assets. Apply the matching
+private CaC, sync the code project, then run Enable through AAP.
+
+Initial infrastructure and Enable/Disable share the small
+`playbooks/tasks/website-edge.yml` task file. A website update therefore applies
+its own vhost and cache/include directories without repeating VM, DNS,
+certificate or other frontend provisioning. Host inputs are `website_hostname`,
+`website_root`, `https_port`, `website_panic_rate` and `website_panic_burst`.
+The optional `website_vhost_file` retains an existing vhost filename on upgrade;
+its default is `/etc/nginx/conf.d/<website_hostname>.conf`.
+
+`.enabled` records whether the presenter enabled the website. `.armed` is the
+short-lived nonce for one audience round. Disable removes both; nginx rejects
+panic requests and hides the nonce when `.enabled` is absent, so even an
+in-flight recovery job cannot reactivate a disabled endpoint. Monitoring stays
+active against the healthy content page, preserving the approved lean design.
+The recovery job re-arms only an enabled, healthy website.
+
+A legacy AAP project may also serve other playbooks removed by the rewrite.
+Do not repoint that shared project or EDA project without checking its other
+consumers. A website-only upgrade must align its job configuration, native AAP
+API credential and webhook/vhost together; changing an SCM branch alone is
+not a verified migration.
+
 ## Functional test
 
-*AIOps - Functional Test* presses the button through nginx (POST of the
-armed nonce to `/api/panic`) and requires, in time: the 404, the EDA
-restore (200), the Zabbix trigger back to OK with a newer change time, a
-new button nonce (re-armed) and successful *Simulate Website Outage*,
-*Restore Website Content* and *Arm Demo Button* jobs. The agent-down
+Run `node tests/browser_polling.test.js` for the existing dependency-free
+browser regression. It executes the actual page script with a small DOM/HTTP
+harness because Ansible does not execute browser JavaScript. Node built-ins
+are sufficient; no npm package or new test framework is required. This covers
+outage/recovery display, repeat-round arming and same-round button races;
+it does not establish deployed nginx, Zabbix or EDA behavior.
+
+*AIOps - Functional Test* runs two rounds through nginx (POST of the
+armed nonce to `/api/panic`). Each round requires the 404, EDA restore (200),
+Zabbix recovery with a newer change time, a fresh nonce and exactly one
+successful *Simulate Website Outage*, *Restore Website Content* and
+*Arm Demo Button* job. Between rounds it runs Disable followed by a delayed
+Arm job: content must remain healthy, `/armed` must return 404 and panic
+requests must return 423. An `always` block runs Enable to restore the
+starting state after that regression. The test intentionally interrupts the
+demo website and must run against an authorized demo target with no audience
+round in progress. A failed assertion/job gives a failed AAP test job; the
+final PASS message appears only when all checks pass. The agent-down
 scenario is a manual test. Before changing application state, *AIOps - Deploy
 Claude and MCP* checks that the actual guest hostname equals the target selected
 by private CaC; it then exercises the existing three-MCP handshake. Run
@@ -169,6 +210,14 @@ by private CaC; it then exercises the existing three-MCP handshake. Run
 failures or unsuccessful handshakes fail the workflow before CCNG installation.
 These checks do not replace clean CCNG browser/session acceptance and the manual
 agent-down scenario required before retiring CloudCLI.
+
+Website correction **2.2.1** passed the deployed regression on 9 December
+2026 using source `bdb52d0` (implementation `07094a4`): two monitored
+outage/recovery rounds, exactly one fault/restore/rearm job per round, and
+Disable followed by delayed Arm. All nine scenario/lifecycle jobs succeeded.
+The enabled starting state was restored. Target-specific receipts are in the
+private companion repository. This verifies the website workflow; the separate
+agent-down scenario and full infrastructure provisioning were not rerun.
 
 ## Configuration as code
 

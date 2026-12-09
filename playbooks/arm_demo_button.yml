@@ -10,7 +10,15 @@
   hosts: hypervisor
   gather_facts: false
   become: true
+  no_log: true
   tasks:
+    # Disable keeps content healthy for monitoring; its lifecycle marker
+    # prevents a queued recovery job from reactivating the button.
+    - name: Check whether the website is enabled
+      ansible.builtin.stat:
+        path: "{{ website_root }}/.enabled"
+      register: website_enabled
+
     - name: Check that the website is healthy
       ansible.builtin.command:
         argv:
@@ -24,6 +32,7 @@
       register: website_check
       changed_when: false
       failed_when: website_check.stdout != "200"
+      when: website_enabled.stat.exists
 
     # A fresh nonce per round: AAP drops webhook deliveries with a body it
     # has seen, and nginx caches the first press per body.
@@ -33,3 +42,4 @@
         dest: "{{ website_root }}/.armed"
         mode: "0644"
         setype: httpd_sys_content_t
+      when: website_enabled.stat.exists

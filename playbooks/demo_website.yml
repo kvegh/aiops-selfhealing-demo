@@ -19,13 +19,18 @@
 # credential (CONTROLLER_HOST and login for ansible.controller).
 #
 # Host variables (AAP inventory from the CaC Git source): website_hostname
-# (needs aap_hostname of the AAP credential), website_root.
+# (needs aap_hostname of the AAP credential), website_root, https_port,
+# website_panic_rate and website_panic_burst. website_vhost_file optionally
+# preserves an existing website vhost filename during an upgrade.
 
 - name: Switch the demo website on or off
   hosts: hypervisor
   gather_facts: false
   become: true
+  no_log: true
   vars:
+    website_zone: "{{ website_hostname | replace('.', '_') }}"
+    website_enabled_marker: "{{ website_root }}/.enabled"
     website_marker: "{{ website_root }}/.armed"
     # Included by the vhost of playbooks/aap-infra.yml (same path).
     website_panic_include: "/etc/nginx/aiops/{{ website_hostname }}-panic.conf"
@@ -37,10 +42,18 @@
         that: demo_website_state | default('') in ['enabled', 'disabled']
         fail_msg: demo_website_state must be 'enabled' or 'disabled' (set by the job template).
 
-    - name: Disarm the button during the change
+    # Lifecycle intent is separate from the round nonce: delayed recovery
+    # jobs must not reactivate a disabled or partially configured website.
+    - name: Disable button access during the change
       ansible.builtin.file:
-        path: "{{ website_marker }}"
+        path: "{{ item }}"
         state: absent
+      loop:
+        - "{{ website_enabled_marker }}"
+        - "{{ website_marker }}"
+
+    - name: Configure the website edge
+      ansible.builtin.include_tasks: tasks/website-edge.yml
 
     - name: Render the pages
       ansible.builtin.template:
@@ -105,6 +118,14 @@
       retries: 3
       delay: 2
       until: website_check is succeeded
+
+    - name: Mark the healthy website as enabled
+      ansible.builtin.copy:
+        content: ''
+        dest: "{{ website_enabled_marker }}"
+        mode: "0644"
+        setype: httpd_sys_content_t
+      when: demo_website_state == 'enabled'
 
     # A fresh nonce per round: AAP drops webhook deliveries with a body it
     # has seen, and nginx caches the first press per body.

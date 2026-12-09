@@ -288,8 +288,8 @@
       loop: "{{ dns_records }}"
 
 # AutoDeploy's web edge stage installed nginx and certbot; its catch-all
-# server answers every ACME HTTP-01 challenge on port 80, so certbot needs no
-# vhost of its own and every vhost here is HTTPS only.
+# server answers initial ACME HTTP-01 challenges on port 80. The website
+# also retains its own HTTP redirect and challenge location on later updates.
 - name: Configure the web edge of this environment
   hosts: hypervisor
   gather_facts: false
@@ -304,30 +304,8 @@
     website_panic_rate: "{{ infra.aiops_infra_website.panic_rate }}"
     website_panic_burst: "{{ infra.aiops_infra_website.panic_burst }}"
   tasks:
-    # A wrong SELinux label serves 403, not the demo's 404.
-    - name: Create the website directory
-      ansible.builtin.file:
-        path: "{{ website_root }}"
-        state: directory
-        mode: "0755"
-        setype: httpd_sys_content_t
-
-    # nginx creates only the last level of a cache path; the package ships
-    # no /var/cache/nginx.
-    - name: Create the cache directory of the button's webhook answers
-      ansible.builtin.file:
-        path: "/var/cache/nginx/{{ website_zone }}"
-        state: directory
-        owner: nginx
-        group: nginx
-        mode: "0750"
-        setype: httpd_cache_t
-
-    - name: Create the directory of the button's webhook include
-      ansible.builtin.file:
-        path: /etc/nginx/aiops
-        state: directory
-        mode: "0700"
+    - name: Configure the website edge
+      ansible.builtin.include_tasks: tasks/website-edge.yml
 
     # Switched off: the placeholder as index; content.html is in place, so
     # the Zabbix content check stays green. Never overwritten here: the
@@ -368,12 +346,6 @@
           - --non-interactive
         creates: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
       loop: "{{ [website_hostname] + infra.aiops_proxies | map(attribute='fqdn') | list }}"
-
-    - name: Write the website vhost
-      ansible.builtin.template:
-        src: website-vhost.conf.j2
-        dest: "/etc/nginx/conf.d/{{ website_hostname }}.conf"
-        mode: "0644"
 
     - name: Write the vhosts of the proxied frontends
       ansible.builtin.template:

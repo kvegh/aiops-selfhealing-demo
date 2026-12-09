@@ -1,0 +1,32 @@
+---
+# Shared by initial infrastructure and website maintenance. Keeping the same
+# small task file lets a normal Enable job update its own nginx configuration
+# without provisioning VMs, DNS or other frontends again.
+- name: Create the website directory
+  ansible.builtin.file:
+    path: "{{ website_root }}"
+    state: directory
+    mode: "0755"
+    setype: httpd_sys_content_t
+
+# nginx creates only the final cache path level; the package has no parent.
+- name: Create the cache directory of the button's webhook answers
+  ansible.builtin.file:
+    path: "/var/cache/nginx/{{ website_zone }}"
+    state: directory
+    owner: nginx
+    group: nginx
+    mode: "0750"
+    setype: httpd_cache_t
+
+- name: Create the directory of the button's webhook include
+  ansible.builtin.file:
+    path: /etc/nginx/aiops
+    state: directory
+    mode: "0700"
+
+- name: Write the website vhost
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/templates/website-vhost.conf.j2"
+    dest: "{{ website_vhost_file | default('/etc/nginx/conf.d/' ~ website_hostname ~ '.conf') }}"
+    mode: "0644"
