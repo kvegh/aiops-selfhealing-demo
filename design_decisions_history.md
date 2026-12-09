@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Publish permanent appliance administration — 2026-12-09 19:30 CET
+
+The user explicitly approved publication of the prepared AutoDeploy/AIOps
+public/private repositories before testing. The normal SSH push published
+2.4.0 at `eb4087a`; independent remote-reference readback matched. This includes
+implementation `0c73b15` and preserves concurrent frontend documentation through
+`a69d69f`. Eight focused target-core bootstrap checks and standalone playbook
+syntax validation passed. Appliance account/key/sudo/password deployment remains
+live-unverified. The existing infrastructure job also reconciles other AIOps
+components, so its live-test scope requires a separate decision.
+
 ## Permanent shared appliance administration (2.4.0) — 2026-12-09 CET
 
 User decisions: configure the existing shared AutoDeploy automation account and
