@@ -203,6 +203,14 @@ failures or unsuccessful handshakes fail the workflow before CCNG installation.
 These checks do not replace clean CCNG browser/session acceptance and the manual
 agent-down scenario required before retiring CloudCLI.
 
+Website correction **2.2.1** passed the deployed regression on 9 December
+2026 using source `bdb52d0` (implementation `07094a4`): two monitored
+outage/recovery rounds, exactly one fault/restore/rearm job per round, and
+Disable followed by delayed Arm. All nine scenario/lifecycle jobs succeeded.
+The enabled starting state was restored. Target-specific receipts are in the
+private companion repository. This verifies the website workflow; the separate
+agent-down scenario and full infrastructure provisioning were not rerun.
+
 ## Configuration as code
 
 Only code and generic examples live here; all configuration is in the

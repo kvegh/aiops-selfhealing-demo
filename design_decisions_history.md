@@ -2434,3 +2434,25 @@ tasks. YAML lint and the dependency-free browser regression pass. The full
 infrastructure import cannot be syntax-checked in that local environment
 because its existing community.libvirt dependency is absent; nothing was
 installed. These checks do not establish deployed website behavior.
+
+## 2026-12-09 15:47:46 CET — Verify the lean website correction on the deployed test target
+
+The user explicitly approved updating the existing test deployment and running
+the website regression. Matching private CaC inputs were applied to the existing
+website objects, preserving other fields; the normal project synchronization
+and Enable job then succeeded. Tested source: `bdb52d08e9a27a26128f107bca3a3e58a1ee9abb`,
+implementation `07094a49732f7f8cbd5af44eb8806cbe441b2e29`.
+
+The deployed functional test completed in 120.052 seconds with zero failures or
+unreachable hosts. It verified two complete nginx/Zabbix/EDA rounds and exactly
+one fault, restore and rearm job per round. Disable followed by delayed Arm
+kept the content healthy, hid the nonce and rejected a panic press; normal Enable
+restored the starting state before round two. All nine scenario/lifecycle jobs
+succeeded. This also exercised Enable twice without adding duplicate resources;
+its fresh nonce and graceful reload are intentional repeatable state changes.
+
+The legacy production compatibility pin remains in place. This acceptance does
+not claim a production migration, full infrastructure run, browser rendering
+acceptance or a rerun of the separate agent remediation scenario. The existing
+local infrastructure syntax dependency gap remains documented above. Exact
+target details and job receipts are kept only in the private companion.
