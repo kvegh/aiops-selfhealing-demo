@@ -50,7 +50,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  tags: [aiops_frontend_auth]
+  tags: [aiops_frontend_auth, aiops_tra_prepare]
   tasks:
     - name: Require the AutoDeploy private checkout from the deployer
       ansible.builtin.assert:
@@ -202,6 +202,7 @@
 - name: Let the TRA reach the target AAP's MCP server
   hosts: tra
   gather_facts: false
+  tags: [aiops_tra_prepare]
   become: true
   vars:
     infra: "{{ hostvars['localhost'] }}"
@@ -387,7 +388,7 @@
       loop: "{{ [aiops_website_hostname] + aiops_proxies | map(attribute='fqdn') | list }}"
 
     - name: Remove the SSH private key file
-      tags: [aiops_frontend_auth]
+      tags: [aiops_frontend_auth, aiops_tra_prepare]
       ansible.builtin.file:
         path: "{{ aiops_infra_ssh_key.path }}"
         state: absent

@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Narrow fresh-TRA AAP preparation (2.5.1) — 2026-12-09 CET
+
+A read-only diagnostic on the freshly provisioned test TRA at 23:25:08 CET
+confirmed both concrete prerequisites were missing: the configured CA file was
+absent, and the AAP public name resolved to an address refusing MCP port 8448.
+The user had approved replacing this selected test guest and rebuilding with
+current CCNG main. Reuse the existing infrastructure preparation instead of
+adding an ad hoc configuration path, another wrapper or a new job template.
+
+Add `aiops_tra_prepare` to the existing target-preparation play, TRA CA/AAP
+mapping play and temporary-key cleanup task. Keep the existing frontend-auth
+filter and full-run behavior. The final play's other public checks are not
+selected by the new tag. Existing protected inputs and connection/TLS policies
+are unchanged; no provision, Zabbix, DNS, vhost or other-guest mutation belongs
+to this filtered run.
+
+Offline core 2.20.10 native tag evaluation selected exactly 15 builtin tasks
+across the three intended plays: target preparation, the TRA CA/name mapping,
+and cleanup. No Zabbix, DNS, frontend, VM creation or other-guest task was
+selected; the frontend-auth filter and full-run task selection were preserved.
+Selected-task syntax passed with only an expected absent synthetic TRA inventory
+warning. The first temporary check needed native Play/Block parents for its
+Task evaluator; correcting that test setup required no production change.
+No dependencies were installed. Full-playbook syntax retains the previously
+reported local collection gap. Live apply/DNS/TLS verification remains separate.
+The implementation commit reference will be added after the source commit.
+
+
 ## Fresh test TRA compatibility with CCNG 2.x — 2026-12-09 23:14 CET
 
 The user explicitly approved destroying the selected test TRA and rebuilding

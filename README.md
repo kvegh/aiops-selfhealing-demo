@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.5.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.5.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -173,6 +173,27 @@ config left unloaded by an earlier failed run becomes active on the next run.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
+
+## Prepare a fresh TRA for the AAP MCP server
+
+After generic VM provisioning, use the existing **Deploy UseCase AAP infra**
+job with the deployer's existing optional filter when the guest lacks the
+configured CA or resolves the AAP name to its public address:
+
+```yaml
+usecase_name: AIOps self-healing
+usecase_target_aap: aap27-vXY
+usecase_infra_tags: aiops_tra_prepare
+```
+
+This selects existing target preparation, the TRA's CA trust and internal AAP
+hostname mapping, and temporary SSH-key cleanup. It does not create VMs or
+change Zabbix, DNS, frontend authentication, vhosts or other guests. It uses
+the existing protected inputs and the normal supported deployment job. No TLS
+verification bypass or ad hoc configuration is needed. Omitting the filter
+retains the full infrastructure run; `aiops_frontend_auth` retains its existing
+scope. Refresh the AIOps project before use and verify DNS/TLS from the fresh
+TRA before installing Claude/MCP and CCNG. Native connection policy is unchanged.
 
 ## Frontend authentication updates
 
