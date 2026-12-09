@@ -2425,7 +2425,7 @@ coverage must exercise Disable followed by delayed Arm and full repeated rounds.
 
 Work is based on published main 2.2.0 (`0d7c296`); the separate unpublished
 local 2.3.0 VM-retirement change remains untouched. This is patch correction
-2.2.1. Implementation commit and actual AAP verification are pending.
+2.2.1. Implementation: `07094a49732f7f8cbd5af44eb8806cbe441b2e29`. Actual AAP verification remains pending.
 
 Local verification checkpoint (2026-12-09 15:21:44 CET): the changed website playbooks and
 statically included tasks pass syntax checking on existing core 2.20.10,
