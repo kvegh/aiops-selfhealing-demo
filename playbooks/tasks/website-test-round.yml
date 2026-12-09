@@ -1,0 +1,169 @@
+---
+- name: Check that the website serves its content
+  ansible.builtin.uri:
+    url: "{{ website_url }}/content.html"
+    timeout: 10
+
+- name: Read the armed button's nonce
+  ansible.builtin.uri:
+    url: "{{ website_url }}/armed"
+    return_content: true
+    timeout: 10
+  register: test_armed
+
+# community.zabbix has no read module for triggers.
+- name: Check that the website trigger is OK
+  ansible.builtin.uri: &trigger_get
+    url: "{{ zabbix_api }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ test_zabbix_login.json.result }}"
+    body_format: json
+    body:
+      jsonrpc: "2.0"
+      method: trigger.get
+      params:
+        filter: {description: "{{ zabbix_trigger }}"}
+        output: [triggerid, value, lastchange]
+      id: 1
+  register: test_trigger_before
+  failed_when: test_trigger_before.json.result | length != 1 or test_trigger_before.json.result[0].value != '0'
+
+# A new boundary per round prevents the first round's jobs from satisfying
+# the second round's checks, or lifecycle jobs from counting as EDA recovery.
+- name: Read the latest job before this round
+  ansible.controller.job_list:
+    query:
+      order_by: -id
+      page_size: 1
+  register: test_jobs_before
+
+- name: Record this round's job boundary
+  ansible.builtin.set_fact:
+    test_round_boundary: "{{ test_jobs_before.results | map(attribute='id') | max | default(0) }}"
+
+- name: Press the Big Bad Button
+  ansible.builtin.uri:
+    url: "{{ website_url }}/api/panic"
+    method: POST
+    body_format: json
+    body: {nonce: "{{ test_armed.content | trim }}"}
+    status_code: [200, 201, 202]
+    timeout: 15
+
+- name: Wait for the outage
+  ansible.builtin.uri:
+    url: "{{ website_url }}/content.html"
+    status_code: [200, 404]
+    timeout: 10
+  register: test_outage
+  until: test_outage.status == 404
+  retries: 150
+  delay: 2
+
+- name: Wait for the EDA restore
+  ansible.builtin.uri:
+    url: "{{ website_url }}/content.html"
+    status_code: [200, 404]
+    timeout: 10
+  register: test_restore
+  until: test_restore.status == 200
+  retries: "{{ test_retries }}"
+  delay: "{{ test_delay }}"
+
+- name: Wait for Zabbix to confirm recovery in this round
+  ansible.builtin.uri: *trigger_get
+  register: test_trigger_after
+  until: >-
+    test_trigger_after.json.result | length == 1 and
+    test_trigger_after.json.result[0].value == '0' and
+    test_trigger_after.json.result[0].lastchange | int > test_trigger_before.json.result[0].lastchange | int
+  retries: "{{ test_retries }}"
+  delay: "{{ test_delay }}"
+
+- name: Wait until EDA rearmed the button with a fresh nonce
+  ansible.builtin.uri:
+    url: "{{ website_url }}/armed"
+    status_code: [200, 404]
+    return_content: true
+    timeout: 10
+  register: test_rearmed
+  until: test_rearmed.status == 200 and test_rearmed.content | trim != test_armed.content | trim
+  retries: "{{ test_retries }}"
+  delay: "{{ test_delay }}"
+
+- name: Wait until this round's three jobs succeeded
+  ansible.controller.job_list:
+    all_pages: true
+    query:
+      id__gt: "{{ test_round_boundary }}"
+      name__in: "{{ test_round_jobs | join(',') }}"
+  register: test_jobs
+  until: >-
+    test_jobs.results | selectattr('status', 'equalto', 'successful') | map(attribute='name')
+    | intersect(test_round_jobs) | length == test_round_jobs | length
+  retries: 24
+  delay: "{{ test_delay }}"
+
+- name: Require exactly one fault, restore and rearm job in this round
+  ansible.builtin.assert:
+    that: test_jobs.results | length == test_round_jobs | length
+    quiet: true
+    fail_msg: The website round launched duplicate or unexpected scenario jobs.
+
+- name: Verify that a delayed recovery cannot reactivate a disabled website
+  when: test_round_number == 1
+  block:
+    - name: Launch the normal Disable job
+      ansible.controller.job_launch:
+        job_template: "{{ test_disable_template }}"
+        organization: Default
+      register: test_disable
+
+    - name: Wait for the Disable job
+      ansible.controller.job_wait:
+        job_id: "{{ test_disable.id }}"
+        timeout: "{{ test_job_timeout }}"
+
+    - name: Launch a delayed recovery Arm job
+      ansible.controller.job_launch:
+        job_template: "{{ test_arm_template }}"
+        organization: Default
+      register: test_delayed_arm
+
+    - name: Wait for the delayed Arm job
+      ansible.controller.job_wait:
+        job_id: "{{ test_delayed_arm.id }}"
+        timeout: "{{ test_job_timeout }}"
+
+    - name: Confirm disabled content stays healthy for monitoring
+      ansible.builtin.uri:
+        url: "{{ website_url }}/content.html"
+        timeout: 10
+
+    - name: Confirm the disabled button exposes no nonce
+      ansible.builtin.uri:
+        url: "{{ website_url }}/armed"
+        status_code: 404
+        timeout: 10
+
+    - name: Confirm a disabled website refuses a panic press
+      ansible.builtin.uri:
+        url: "{{ website_url }}/api/panic"
+        method: POST
+        body_format: json
+        body: {nonce: "{{ test_rearmed.content | trim }}"}
+        status_code: 423
+        timeout: 10
+
+  always:
+    - name: Restore the enabled starting state through its normal job
+      ansible.controller.job_launch:
+        job_template: "{{ test_enable_template }}"
+        organization: Default
+      register: test_enable
+
+    - name: Wait for the Enable job
+      ansible.controller.job_wait:
+        job_id: "{{ test_enable.id }}"
+        timeout: "{{ test_job_timeout }}"

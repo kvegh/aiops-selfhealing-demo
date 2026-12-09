@@ -2394,3 +2394,43 @@ deployment task no_log controls to false until clean acceptance. YAML-node
 comparison proves all non-logging fields unchanged. Native credential redaction
 and operational safeguards remain active; job output stays private and reports
 are redacted. This is a troubleshooting policy, not a new demonstrated release.
+
+
+## 2026-12-09 15:14:43 CET — Preserve the website behavior in the lean implementation
+
+The user requested a permanent main fix after the demo session and explicitly
+required old functionality in the new lean CaC style: KISS, readability,
+simplicity and necessity. Inspection confirmed that the audience HTML,
+real outage/recovery display, nonce rounds and panic deduplication are already
+preserved. The earlier approved no-monitoring-toggle design remains in place.
+
+The observed production failure was mixed revisions: an older pinned playbook
+fetched page assets from rewritten main. Lean main already renders its own
+project's templates; retain that single-checkout design instead of restoring
+an independent Git checkout or duplicating legacy assets.
+
+Fix the genuine disabled-site regression with one lifecycle marker, `.enabled`,
+separate from the round nonce `.armed`. Because disabled content stays healthy
+for monitoring, HTTP health alone cannot distinguish a manually disabled site
+from recovery. Native file/copy/stat tasks and nginx file guards prevent a
+queued or in-flight Arm action from making the disabled endpoint usable. No
+service, lock manager, polling framework or compatibility stack is added.
+
+Reuse four native website-edge tasks from initial infrastructure in the normal
+website lifecycle, so applying website source also applies its nginx version
+without rerunning VM/DNS/frontend provisioning. Preserve HTTP redirect and ACME
+renewal behavior. Matching port/rate inputs remain in private CaC. Existing
+browser tests are restored against the lean template paths; deployed regression
+coverage must exercise Disable followed by delayed Arm and full repeated rounds.
+
+Work is based on published main 2.2.0 (`0d7c296`); the separate unpublished
+local 2.3.0 VM-retirement change remains untouched. This is patch correction
+2.2.1. Implementation commit and actual AAP verification are pending.
+
+Local verification checkpoint (2026-12-09 15:21:44 CET): the changed website playbooks and
+statically included tasks pass syntax checking on existing core 2.20.10,
+using the already-installed controller 4.8.11 collection for included API
+tasks. YAML lint and the dependency-free browser regression pass. The full
+infrastructure import cannot be syntax-checked in that local environment
+because its existing community.libvirt dependency is absent; nothing was
+installed. These checks do not establish deployed website behavior.

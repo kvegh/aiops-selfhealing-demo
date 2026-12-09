@@ -6,6 +6,8 @@
 # fault job template's GitLab webhook; repeats get the cached answer (the page
 # then says "Someone beat you to it"). Without the marker /api/panic answers
 # 423, so a faulted site cannot be broken again before EDA re-arms it.
+# The separate .enabled marker keeps delayed recovery jobs from reactivating
+# a website the presenter disabled, even if they write another round nonce.
 # The webhook target (job template id and key) exists only after the AAP
 # content is applied, so the job "AIOps - Enable Demo Website" writes it into
 # the include of /api/panic; until then the location has no upstream.
@@ -14,6 +16,20 @@
 limit_req_zone $binary_remote_addr zone={{ website_zone }}_panic:10m rate={{ website_panic_rate }};
 proxy_cache_path /var/cache/nginx/{{ website_zone }} levels=1:2 keys_zone={{ website_zone }}_cache:1m
     inactive=1h max_size=10m use_temp_path=off;
+
+# Preserve ordinary HTTP links and ACME HTTP-01 renewal for this hostname.
+server {
+    listen 80;
+    server_name {{ website_hostname }};
+
+    location /.well-known/acme-challenge/ {
+        root /var/lib/letsencrypt;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
 
 server {
     listen {{ https_port }} ssl;
@@ -30,6 +46,7 @@ server {
     index index.html;
 
     location = /armed {
+        if (!-f {{ website_root }}/.enabled) { return 404; }
         alias {{ website_root }}/.armed;
         default_type text/plain;
         add_header Cache-Control "no-store" always;
@@ -37,6 +54,7 @@ server {
     }
 
     location = /api/panic {
+        if (!-f {{ website_root }}/.enabled) { return 423; }
         if (!-f {{ website_root }}/.armed) { return 423; }
         limit_except POST { deny all; }
         # The room shares one NAT address: the limit only stops floods.
