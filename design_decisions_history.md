@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Fresh test TRA compatibility with CCNG 2.x — 2026-12-09 23:14 CET
+
+The user explicitly approved destroying the selected test TRA and rebuilding
+it with current CCNG main. Production and the local development installation
+remain outside this action. The prior 1.53 rollout is historical acceptance,
+not proof that a fresh 2.x installation works.
+
+Align the existing AIOps account with CCNG's managed layout: one Claude profile
+under `ccng-wd/claude`, one project under `ccng-wd/projects`, and the same
+`CLAUDE_CONFIG_DIR` for settings installation, MCP preflight and EDA-launched
+Claude. Preserve the existing provider, model, login inputs and MCP permissions;
+no provider or credential architecture is introduced. Existing profiles and
+sessions are not migrated. The owning CCNG configuration repository already
+declares main for both project and deployment revision; the selected target's
+stale beta binding needs that existing configuration applied, not another
+competing declaration in AIOps.
+
+Public 2.5.0 and private 0.13.0 implement this alignment. Three focused
+regressions passed in the existing offline core 2.20.10 execution environment
+(0.045 seconds). Actual private inputs rendered the three approved paths, and
+syntax validation of the four changed builtin tasks passed. The first test
+attempt needed test-only recursive trust tagging for core 2.20; the repair did
+not change production behavior. Full-playbook syntax validation was blocked
+by an already-required collection absent from this local image; no dependencies
+were installed. Live login, MCP and recovery acceptance remain unverified.
+Implementation commit references will be added after the implementation commits.
+
+
 ## Publish permanent appliance administration — 2026-12-09 19:30 CET
 
 The user explicitly approved publication of the prepared AutoDeploy/AIOps

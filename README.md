@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.4.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.5.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -27,10 +27,12 @@ origin. Recreate it through Infrastructure as Code (IaC) and required
 information in the project repositories; no recurring backup or full-chat
 restoration is the baseline. Public repositories contain only public-safe
 information; sensitive project knowledge belongs in private companions, with
-secret values encrypted under the existing rules. The selected existing-guest
-rollout passed versioned HTTPS, application deployment and automated website
-recovery checks. Browser first sign-in and the CCNG-observed agent-down scenario
-remain pending; fresh VM recreation was not exercised by that rollout.
+secret values encrypted under the existing rules. The earlier existing-guest
+CCNG 1.53 rollout passed versioned HTTPS,
+application deployment, automated website recovery and automatic agent-down
+recovery. The user confirmed browser first sign-in and CCNG session visibility.
+That historical result did not exercise fresh VM recreation or CCNG 2.x;
+verification of the newly approved fresh test rebuild remains pending.
 
 Retire CloudCLI from AIOps only after clean CCNG redeployment on the NEW demo VM
 and successful AIOps demo functionality testing with it. Preserve its existing
@@ -77,6 +79,24 @@ Claude Code gets the CA through `NODE_EXTRA_CA_CERTS` in its user settings.
 Claude's permissions (dontAsk, MCP allow list, deny list) are in the agent
 account's user settings too: Claude Code ignores the allow rules of an
 untrusted workspace, and headless runs never show the trust dialog.
+
+Fresh CCNG 2.x and AIOps share one account and managed layout. The private
+inventory defines `claude_workspace_root` as that account's `ccng-wd`,
+`claude_config_dir` beneath it as `claude`, and `claude_workspace` beneath
+`projects`. Deployment writes `settings.json` to `claude_config_dir`; both the
+MCP handshake and EDA-launched Claude set `CLAUDE_CONFIG_DIR` to that same path.
+This preserves the existing provider, model, credentials and MCP permissions.
+It prepares a fresh guest; it does not migrate an existing profile or sessions.
+CCNG's source project and `command_center_revision` must select the approved
+2.x source; the retired `2.0.0-beta` branch is unavailable.
+
+Offline layout regressions run with the project's core 2.20 execution environment:
+`python3 -m unittest discover -s tests -p test_claude_layout.py -v`.
+They render the actual setup and EDA task paths/environments with generic inputs;
+they do not establish native login, MCP reachability or CCNG session visibility.
+After deployment, require the normal three-server MCP handshake, the deployed
+website functional test and automatic agent-down recovery. Browser first sign-in
+and user-confirmed CCNG session visibility remain separate acceptance checks.
 
 Rulebook: [`extensions/eda/rulebooks/aiops.yml`](extensions/eda/rulebooks/aiops.yml).
 Webhook script (the one accepted 20-line exception to "no scripts"):

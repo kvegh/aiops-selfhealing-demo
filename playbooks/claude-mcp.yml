@@ -4,7 +4,7 @@
 # One agent account runs everything: the EDA-launched analyse-and-fix job and
 # Command Center NG (CCNG), which shows that account's saved sessions. So the
 # workspace (CLAUDE.md, .mcp.json) and the account's user settings (provider,
-# model, permissions; ~/.claude/settings.json) hold all of Claude's
+# model, permissions; CLAUDE_CONFIG_DIR/settings.json) hold all of Claude's
 # configuration and a session continued in CCNG has the same tools and limits
 # as the AAP run. Permissions are not in the workspace's settings: Claude Code
 # ignores their allow rules in an untrusted workspace (headless runs never
@@ -36,6 +36,7 @@
     claude_aap_mcp: "{{ claude_aap_mcp_url | default(aap_hostname ~ ':8448/mcp') }}"
     # Rootless podman needs the account's runtime directory.
     claude_env:
+      CLAUDE_CONFIG_DIR: "{{ claude_config_dir }}"
       XDG_RUNTIME_DIR: "/run/user/{{ claude_user.uid }}"
   tasks:
     # The logical inventory alias must reach the selected replacement guest,
@@ -77,8 +78,10 @@
         group: "{{ claude_agent_user }}"
         mode: '0700'
       loop:
+        - "{{ claude_workspace_root }}"
+        - "{{ claude_workspace_root }}/projects"
         - "{{ claude_workspace }}"
-        - "{{ claude_home }}/.claude"
+        - "{{ claude_config_dir }}"
         - "{{ claude_home }}/.config"
         - "{{ claude_home }}/.config/linux-mcp"
         - "{{ claude_home }}/.config/gcloud"
@@ -99,7 +102,7 @@
     - name: Install the user settings (provider, model, permissions)
       ansible.builtin.template:
         src: templates/claude-user-settings.json.j2
-        dest: "{{ claude_home }}/.claude/settings.json"
+        dest: "{{ claude_config_dir }}/settings.json"
         owner: "{{ claude_agent_user }}"
         group: "{{ claude_agent_user }}"
         mode: '0600'

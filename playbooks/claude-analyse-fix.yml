@@ -61,6 +61,7 @@
       become: true
       become_user: "{{ claude_agent_user }}"
       environment:
+        CLAUDE_CONFIG_DIR: "{{ claude_config_dir }}"
         # Rootless podman for the stdio MCP servers.
         XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[claude_agent_user][1] }}"
       register: claude_run
