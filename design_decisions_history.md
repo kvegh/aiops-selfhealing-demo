@@ -2708,4 +2708,4 @@ An existing pending appliance-verification approval remains unchanged: publishin
 this code does not answer, launch or widen it. Before any later repeat-infra,
 password or shutdown/restore verification, the actual operator must recheck or
 pin the execution revision against that approval's earlier 2.5.1 source baseline.
-Implementation commit: pending publication.
+Implementation commit: `c42019c9c6b41e348a0293ef319017b6cb8cd3f3` (2.6.0).
