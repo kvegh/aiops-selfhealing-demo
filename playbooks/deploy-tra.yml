@@ -1,0 +1,115 @@
+---
+# AIOps owns this orchestration and its saved guest configuration.
+# AutoDeploy resolves the one selected VM from AIOps CaC; no VM definition,
+# SSH key or decrypted configuration crosses a persisted job-launch boundary.
+- name: Deploy the AIOps TRA and its existing configuration
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  no_log: true
+  module_defaults:
+    ansible.controller.job_launch:
+      controller_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+      controller_oauthtoken: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      validate_certs: true
+    ansible.controller.job_wait:
+      controller_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+      controller_oauthtoken: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      validate_certs: true
+  tasks:
+    - name: Require the selected AIOps target and its existing AAP credential
+      ansible.builtin.assert:
+        that:
+          - aiops_tra_vm_name is defined and aiops_tra_vm_name is string
+          - aiops_tra_vm_name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+          - aiops_tra_vm_name not in ['all', 'tra']
+          - usecase_target_aap is defined and usecase_target_aap is string
+          - usecase_target_aap is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+          - lookup('ansible.builtin.env', 'CONTROLLER_HOST') | length > 0
+          - lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | length > 0
+        quiet: true
+        fail_msg: Supply the configured exact TRA name, target AAP and the existing AIOps AAP API credential.
+
+    - name: Launch generic provisioning for only the configured TRA
+      ansible.controller.job_launch:
+        job_template: AutoDeploy - Deploy RHEL VMs
+        organization: Default
+        extra_vars:
+          usecase_name: AIOps self-healing
+          usecase_vm_names: "{{ aiops_tra_vm_name }}"
+      register: tra_vm_job
+
+    - name: Report the provisioning job for follow-up if execution is interrupted
+      ansible.builtin.debug:
+        msg: "Job {{ tra_vm_job.id }} — AutoDeploy - Deploy RHEL VMs"
+      no_log: false
+
+    - name: Require successful generic TRA provisioning
+      ansible.controller.job_wait:
+        job_id: "{{ tra_vm_job.id }}"
+        timeout: 1800
+      register: tra_vm_result
+      failed_when: tra_vm_result.status | default('') != 'successful'
+
+    - name: Launch only the existing TRA CA and hostname preparation
+      ansible.controller.job_launch:
+        job_template: Deploy UseCase AAP infra
+        organization: Default
+        extra_vars:
+          usecase_name: AIOps self-healing
+          usecase_target_aap: "{{ usecase_target_aap }}"
+          usecase_infra_tags: aiops_tra_prepare
+      register: tra_prepare_job
+
+    - name: Report the preparation job for follow-up if execution is interrupted
+      ansible.builtin.debug:
+        msg: "Job {{ tra_prepare_job.id }} — Deploy UseCase AAP infra"
+      no_log: false
+
+    - name: Require successful TRA CA and hostname preparation
+      ansible.controller.job_wait:
+        job_id: "{{ tra_prepare_job.id }}"
+        timeout: 1800
+      register: tra_prepare_result
+      failed_when: tra_prepare_result.status | default('') != 'successful'
+
+    - name: Launch the existing Claude and MCP configuration
+      ansible.controller.job_launch:
+        job_template: AIOps - Deploy Claude and MCP
+        organization: Default
+      register: tra_tools_job
+
+    - name: Report the tool-configuration job for follow-up if execution is interrupted
+      ansible.builtin.debug:
+        msg: "Job {{ tra_tools_job.id }} — AIOps - Deploy Claude and MCP"
+      no_log: false
+
+    - name: Require successful Claude and MCP configuration
+      ansible.controller.job_wait:
+        job_id: "{{ tra_tools_job.id }}"
+        timeout: 1800
+      register: tra_tools_result
+      failed_when: tra_tools_result.status | default('') != 'successful'
+
+    - name: Launch the existing CCNG installer once on the selected TRA
+      ansible.controller.job_launch:
+        job_template: Deploy Command Center NG
+        organization: Default
+        inventory: AIOps Inventory
+        limit: tra
+        credentials:
+          - AIOps Guest SSH
+          - Command Center NG Codex login
+      register: tra_ccng_job
+
+    - name: Report the CCNG job for follow-up if execution is interrupted
+      ansible.builtin.debug:
+        msg: "Job {{ tra_ccng_job.id }} — Deploy Command Center NG"
+      no_log: false
+
+    - name: Require successful CCNG installation
+      ansible.controller.job_wait:
+        job_id: "{{ tra_ccng_job.id }}"
+        timeout: 1800
+      register: tra_ccng_result
+      failed_when: tra_ccng_result.status | default('') != 'successful'

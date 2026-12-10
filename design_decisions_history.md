@@ -2682,3 +2682,30 @@ installation or bypass the installer's migration checks. Public documentation
 contains this generic policy only; runtime receipts remain private. Exact
 user-message time is unavailable; this is the recording time. Documentation
 only; no executable or configuration content changes.
+
+
+## 2026-12-10 15:22 CET — AIOps owns the TRA deployment entrypoint (source candidate)
+
+The user selected AIOps ownership of the TRA-AIOps deployment job and saved
+configuration, reusing AutoDeploy's general RHEL job rather than another
+provisioner. Record time is shown; the exact original user-message time is not
+available here. AIOps keeps its existing VM entry and Git inventory tool values
+as their single sources. The control job passes only the existing catalog
+use-case/exact-name selectors, then calls existing tagged CA/hosts preparation,
+Claude/MCP and CCNG jobs with native controller modules.
+
+The normal infrastructure run excludes TRA creation and defers its connection
+until explicitly tagged preparation after provisioning. The existing outer
+workflow uses one TRA node, avoiding a second CCNG call. Existing guest, API and
+Codex-login credential attachments are reused; no source, token scope or grant
+is selected or added. The existing MCP key/token integration effects remain.
+No alternative workflow type, runtime helper, framework or private-file handoff
+is introduced.
+
+The source-only implementation passed its required publication review. Source
+publication does not apply AAP configuration or establish live acceptance.
+An existing pending appliance-verification approval remains unchanged: publishing
+this code does not answer, launch or widen it. Before any later repeat-infra,
+password or shutdown/restore verification, the actual operator must recheck or
+pin the execution revision against that approval's earlier 2.5.1 source baseline.
+Implementation commit: pending publication.

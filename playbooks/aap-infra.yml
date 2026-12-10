@@ -19,15 +19,15 @@
 # internal network (address, DNS domain), the DNS zone and TTL, the public
 # address and the automation account with its keys; from its vault the SSH
 # key, the GoDaddy token and the Red Hat activation key. Then:
-#   1. hypervisor: the RHEL VMs tra and testserver1 that do not exist yet,
+#   1. hypervisor: testserver1 if it does not exist yet,
 #      by the shared AutoDeploy role rhel_vm (DHCP reservation, so the
 #      network's DNS answers <name>.<domain>; RHEL 9.9 image with host name
 #      and automation account; disk <name>.qcow2), then the Zabbix VM (clean
 #      vendor appliance, deploy-zabbix-appliance.yml);
 #   2. RHEL VMs created in this run (role rhel_vm, setup): Red Hat
 #      registration, root filesystem grown to the disk, full update, reboot
-#      if needed; tra (every run): trusts the AutoDeploy CA and reaches the
-#      AAP MCP server (8448) on the AAP VM;
+#      if needed. The later AIOps - Deploy TRA job creates TRA through the
+#      generic RHEL job and explicitly selects this file's CA/MCP preparation;
 #   3. public DNS: one A record per configured website/frontend name;
 #   4. hypervisor: website files (switched off), certificates (the Let's
 #      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
@@ -165,7 +165,9 @@
       ansible.builtin.include_role:
         name: rhel_vm
       vars:
-        rhel_vm_list: "{{ infra.aiops_infra_rhel_vms }}"
+        # TRA creation is owned by AIOps - Deploy TRA through the generic job.
+        # Keep its CaC entry: the unchanged frontend calculation also uses it.
+        rhel_vm_list: "{{ infra.aiops_infra_rhel_vms | rejectattr('name', 'equalto', infra.aiops_tra_vm_name) | list }}"
         rhel_vm_user: "{{ infra.aiops_user }}"
         rhel_vm_user_keys: "{{ infra.aiops_user_keys }}"
         rhel_vm_domain: "{{ infra.aiops_net.domain }}"
@@ -202,7 +204,9 @@
 - name: Let the TRA reach the target AAP's MCP server
   hosts: tra
   gather_facts: false
-  tags: [aiops_tra_prepare]
+  # The full infra run precedes the TRA job; the guest may not exist yet.
+  # The standalone TRA job explicitly selects this unchanged preparation.
+  tags: [never, aiops_tra_prepare]
   become: true
   vars:
     infra: "{{ hostvars['localhost'] }}"

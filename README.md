@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.5.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.6.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -22,7 +22,7 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
 
 The user approved keeping the demo automation host under AIOps, colocated with
 its matching AAP instance and hosting CCNG for local sessions. Development uses
-a separate, recreatable host with no fixed placement and its own CCNG browser
+a separate, recreatable host at its selected placement and its own CCNG browser
 origin. Recreate it through Infrastructure as Code (IaC) and required
 information in the project repositories; no recurring backup or full-chat
 restoration is the baseline. Public repositories contain only public-safe
@@ -42,11 +42,14 @@ and successful AIOps demo functionality testing with it. Preserve its existing
 code and runtime until both conditions hold. See the
 [decision history](design_decisions_history.md#separate-demo-automation-from-development--2026-12-08-cet).
 
-**Provisioning ownership:** base AAP configuration provides the generic UseCase
-infra job. That job exposes AutoDeployer's shared `rhel_vm` role to the AIOps
-infra playbook; AIOps calls it before application installation. No second VM
-provisioner or standalone wrapper is needed. CCNG installs only onto the existing
-target. Development setup remains separate from the AIOps workflow and teardown.
+**Provisioning ownership:** base AAP configuration provides AutoDeployer's
+generic VM jobs. The AIOps-owned **AIOps - Deploy TRA** job selects only its
+configured TRA by name in **AutoDeploy - Deploy RHEL VMs**, then runs existing
+TRA configuration jobs. AIOps retains the single VM definition and tool settings
+in its private CaC; it does not copy definitions or decrypted files into launch
+variables. The full infra node creates testserver1 through the shared `rhel_vm`
+role and prepares the unchanged appliance/frontends. CCNG installs only onto the
+existing target. Development setup remains separate from AIOps and its teardown.
 See the [ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
 
 The configured VM `name` is its actual libvirt, DHCP and disk identity. An optional
@@ -76,7 +79,8 @@ are preserved; changing source neither renames nor resizes them.
 
 The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
 publishes 443), with an AutoDeploy CA certificate for the AAP's public name.
-`aap-infra.yml` therefore makes the TRA trust the AutoDeploy CA and resolve
+The TRA job explicitly selects preparation in `aap-infra.yml` to trust the
+AutoDeploy CA and resolve
 the AAP's public name to the AAP VM's internal address (`/etc/hosts`);
 Claude Code gets the CA through `NODE_EXTRA_CA_CERTS` in its user settings.
 Claude's permissions (dontAsk, MCP allow list, deny list) are in the agent
@@ -113,7 +117,8 @@ authenticated Event Stream.
 
 | Playbook | Job template / runner | Purpose |
 |---|---|---|
-| `aap-infra.yml` | AutoDeploy deployer, infra node | RHEL VMs by the shared AutoDeploy role `rhel_vm` (reservation, registration, root growth, update: at creation only), public DNS, certificates, vhosts, Basic auth |
+| `aap-infra.yml` | AutoDeploy deployer, infra node | testserver1 through shared `rhel_vm`, appliance, public DNS, certificates, vhosts and Basic auth; TRA CA/hosts preparation only when explicitly selected |
+| `deploy-tra.yml` | AIOps - Deploy TRA | Exact generic TRA provisioning, tagged CA/hosts preparation, existing Claude/MCP and CCNG jobs, in order |
 | `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared automation account/key/sudo, root-password rotation and frontend wait |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
 | `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
@@ -156,23 +161,74 @@ config left unloaded by an earlier failed run becomes active on the next run.
    with `usecase_target_aap` (for example `aap27-v34`). The AutoDeploy
    deployer runs infra (`playbooks/aap-infra.yml` of this repository, from
    its catalog entry), AAP config and AAP content (all AAP objects of the
-   private CaC, enabled rulebook activation). The RHEL VMs come from the
-   shared role `rhel_vm` of the AutoDeploy repository (the deployer puts its
-   `playbooks/roles` into `ANSIBLE_ROLES_PATH`; a manual run of
-   `aap-infra.yml` needs the same). A VM is set up (registered, grown,
-   updated) only when it is created; a newer patch level means retiring
-   ("AutoDeploy - Retire VMs") and recreating it.
+   private CaC, enabled rulebook activation). Its testserver1 comes from the
+   shared role `rhel_vm` of the AutoDeploy repository (the deployer supplies
+   `ANSIBLE_ROLES_PATH`). TRA is created later by its own AIOps job through the
+   generic RHEL job. A VM is registered, grown and updated only when created;
+   a newer patch level means separately retiring and recreating it.
 3. On the target AAP run the workflow **AIOps - Deploy and test**:
    sync block (Project Sync of *AIOps Self-Healing* and *AIOps CaC*,
    Inventory Source Sync of *AIOps Inventory from Git*, in parallel) ->
-   Deploy Zabbix Agent -> Enable Demo Website -> Configure Zabbix -> Deploy
-   Claude and MCP -> Deploy Command Center NG (AIOps inventory, credential
-   AIOps Guest SSH, limit tra) -> Functional Test.
+   Deploy Zabbix Agent -> Enable Demo Website -> Configure Zabbix ->
+   AIOps - Deploy TRA -> Functional Test.
+   The TRA job runs generic exact-name provisioning, explicit TRA preparation,
+   the existing Claude/MCP job and the existing CCNG job. There is no second
+   CCNG node in the outer workflow.
    The agent runs before Zabbix knows testserver1 and the website is green
    before its check exists, so the deploy itself starts no remediation.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
+
+## Deploy only the TRA
+
+Run **AIOps - Deploy TRA** on the selected, configured AAP. Its existing
+**AIOps AAP API** credential launches the four existing jobs and waits for each
+successful terminal result before starting the next. The generic launch passes
+only `usecase_name: AIOps self-healing` and the exact `aiops_tra_vm_name` as
+`usecase_vm_names`; it never passes `all`, a VM map, an SSH key or a decrypted
+runtime file. The base job resolves the saved VM definition itself.
+
+The template's AAP target is rendered during CaC application, not selected by a
+launch variable. The selected AAP must already have the generic RHEL job,
+tag-filtered infra job, existing Claude/MCP and CCNG templates, their current
+credentials, and permission for the existing API credential to use them. No
+credential source, token scope or role grant is added here. CCNG receives its
+existing AIOps inventory/guest credential/TRA limit and keeps its Codex-login
+credential. It runs once.
+
+The full infra run retains the TRA definition for frontend calculations but
+excludes it from VM creation and skips early TRA connections. Tagged preparation
+runs only after generic provisioning. Standalone TRA deployment does not launch
+the Zabbix appliance, website, frontend or testserver1 deployment stages.
+Its existing MCP setup still adds the fresh Linux-MCP key on the monitored host
+and regenerates its dedicated read-only Zabbix MCP token; those integration
+effects are unchanged.
+
+Each child ID and template name is reported without private arguments. A child
+failure stops the sequence. No launch is automatically retried, and a wait timeout
+does not cancel the external job: inspect the reported child before another run.
+Source preparation does not establish a deployed result. This entrypoint needs
+its own authorized AAP acceptance and the existing MCP/website/agent-recovery
+checks on the selected target.
+
+### TRA control source tests
+
+With the existing Python/PyYAML and Ansible core 2.20 execution environment:
+
+```sh
+python3 -m unittest discover -s tests -p test_tra_deployment.py -v
+```
+
+The test-only Python runs the actual control playbook through native Ansible.
+Two small temporary controller action substitutes record synthetic jobs because
+these source checks must not contact AAP or launch real work. They verify exact
+selector-only inputs, child order, successful waits, failure/cancellation/launch
+refusal, single CCNG execution, the full-infra VM exclusion and default tag
+selection that prevents early TRA access. No alternative runtime framework or
+controller collection is shipped. The substitutes do not verify the real
+certified modules, API permissions, credentials or deployed behavior; those
+remain live acceptance checks. No extra collection, tool or dependency is added.
 
 ## Prepare a fresh TRA for the AAP MCP server
 
