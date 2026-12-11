@@ -2835,3 +2835,5 @@ and unrelated include, and verify repeated disabled cleanup plus enabled-state
 preservation. Focused offline production lint passed with zero failures/warnings
 across two traversed files. No live nginx, AAP job or publication was run; this
 is a review candidate rather than deployed acceptance.
+
+Local candidate implementation: `54189f217e078c0f88602a8cf07cd7071aeb0d14`. Publication remains held for root review.
