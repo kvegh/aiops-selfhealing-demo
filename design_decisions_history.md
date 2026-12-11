@@ -29,8 +29,8 @@ No DNS or host configuration is changed by this correction.
 The old request to pin a certified Podman collection was already resolved by
 community `containers.podman` 1.21.2 (`bbca191`; first-deploy entry below).
 Keep the current pin and content assessment; this review makes no new product
-certification claim. Per-user frontend management was recorded on 2026-11-05
-(exact user-message time not recovered; the live record was created then).
+certification claim. The recovered user message requests per-user frontend
+management on **2026-11-05 11:15:06 CET**.
 Retain that future management requirement,
 formal review, repeat-run review and presenter extras as unimplemented/deferred
 intent. Current full-file Basic-auth management is not proof of per-user changes.
@@ -48,7 +48,9 @@ Derived continuation rule: shared tool capabilities do not imply shared targets,
 provider selection or credentials. No bootstrap integration, credential source,
 architecture or live operation is added here. Documentation only; versions stay
 2.6.0/0.14.0. The documentation commit is identifiable in Git history; executable
-implementation references above already exist.
+implementation references above already exist. Initial knowledge publication:
+`bc03f82e2ccc2f95d3a6d32942ba0b234400d8c7`; website-jail follow-up:
+`8fb05d60051ac264a7b2661963616b1b12a966a0`.
 
 
 ## 2026-12-11 CET — Recover website fail2ban ownership and qualify the gap
