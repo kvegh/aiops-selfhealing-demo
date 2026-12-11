@@ -86,6 +86,13 @@
       when: demo_website_state == 'enabled'
       no_log: true
 
+    # A disabled placeholder must not retain an upstream dependency on its AAP.
+    - name: Remove the disabled website's webhook target
+      ansible.builtin.file:
+        path: "{{ website_panic_include }}"
+        state: absent
+      when: demo_website_state == 'disabled'
+
     # Test and reload on every run, not as handlers: if an earlier run failed
     # the test, its config is already written, so no later run would notify a
     # handler again and nginx would keep the old config. The reload is

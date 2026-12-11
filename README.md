@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.6.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.6.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -175,6 +175,22 @@ authenticated Event Stream.
 | `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
 | `functional-test.yml` | AIOps - Functional Test | Website scenario end to end (below) |
 | `zabbix-legacy.yml` | by hand | TEMPORARY: legacy Zabbix copy as reference (see below) |
+
+The Disable job also removes only the selected website's exact webhook include
+before checking nginx. The placeholder then has no configured AAP webhook
+upstream. Enable recreates that include from its current target. Shared website
+content, credentials and other environments' includes are retained. The generic
+VM retire job and AAP instance retire job do not currently invoke this Disable
+job or provide an AIOps frontend decommission hook; automatic full frontend
+cleanup remains a separate integration gap. Disabling a website is not a claim
+that its VM/AAP has been retired.
+
+Focused source check, using the existing core 2.20 execution environment:
+`python3 -m unittest discover -s tests -p test_website_disable_cleanup.py -v`.
+The test-only Python uses native Ansible on the actual cleanup task with owned
+temporary files to check exact-name isolation, repeat safety and enabled-state
+preservation. It adds no runtime helper or dependency. These fixtures do not
+replace authorized live nginx/website acceptance.
 
 Shutdown and removal of the VMs (zabbix, `tra-aiops-<vXY>`, testserver1)
 are AutoDeploy's generic job templates on every AAP since 2.3.0 (user

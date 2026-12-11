@@ -2805,3 +2805,33 @@ this code does not answer, launch or widen it. Before any later repeat-infra,
 password or shutdown/restore verification, the actual operator must recheck or
 pin the execution revision against that approval's earlier 2.5.1 source baseline.
 Implementation commit: `c42019c9c6b41e348a0293ef319017b6cb8cd3f3` (2.6.0).
+
+
+## 2.6.1 candidate — Drop the disabled website's webhook dependency — 2026-12-11 CET
+
+Source review after an authorized disposable environment retirement found that
+the website Disable job removed its markers and rendered a placeholder but left
+the old panic include behind. Its literal AAP upstream remained part of nginx
+configuration after that AAP's DNS disappeared. The exact include is owned by
+AIOps and already selected by the website's configured name.
+
+The proposed ordinary Disable correction removes only that exact include before
+nginx validation. Enable still writes its current target; other names, shared
+website content and credentials are untouched. Native file absence provides
+repeat safety without a file sweeper, new component or credential. This candidate
+is source-only, unpushed and not live-accepted at preparation. Root review and
+actual publication remain pending. AAP instance retirement does not currently
+call the Disable job, so this focused correction does not claim automatic
+frontend decommissioning or close the cross-owner integration gap.
+
+The separate complete VM removal result remains valid. Selecting any automatic
+owner cleanup call/contract requires its own explained integration decision; it
+is not silently introduced by this candidate.
+
+Candidate validation: two native core 2.20.10 fixtures passed in 3.261 seconds.
+They execute the actual cleanup task against owned temporary files, check its
+position before nginx validation, preserve the neighboring whole-version name
+and unrelated include, and verify repeated disabled cleanup plus enabled-state
+preservation. Focused offline production lint passed with zero failures/warnings
+across two traversed files. No live nginx, AAP job or publication was run; this
+is a review candidate rather than deployed acceptance.
