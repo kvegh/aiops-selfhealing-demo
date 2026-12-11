@@ -19,6 +19,13 @@
   protected full-file authentication apply and the accepted operator correction
   do not prove a separate per-user management capability. The exact future
   user set and implementation remain to be confirmed in that work.
+- **Website fail2ban ownership gap:** the 2026-11-19 decision leaves the
+  package and SSH jail in base and assigns nginx jails to AIOps. Current
+  AutoDeploy still documents that split; lean AIOps contains no jail setup.
+  The rewrite deliberately dropped old per-session jail toggles. Reconcile
+  the intended protection with the current demo scope before implementation;
+  do not restore the retired toggle code or claim this is deployed. Preserve
+  the upstream web-ports-only ban policy; nginx jails must not block SSH.
 - **Further verification:** formal after-rewrite review and a deliberate
   repeat-run/idempotency review remain separate deferred work. Source tests and
   the previously accepted demos do not complete them. The 2.6.0 TRA entrypoint

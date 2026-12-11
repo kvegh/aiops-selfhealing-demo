@@ -57,7 +57,11 @@ does not select another environment's endpoints or credentials. The selected
 persistent Git keypairs have one Vault-encrypted source in private AutoDeploy,
 referenced by consumers and reused on rebuild; registration and protected
 credential availability remain prerequisites. This dependency description does
-not claim that AIOps already consumes the development bootstrap.
+not claim that AIOps already consumes the development bootstrap. AutoDeploy's
+base installs fail2ban and the SSH jail; nginx jails belong to their website
+use case. The lean AIOps source currently declares no nginx jail. Its removal
+of old per-session jail toggling is not proof of a replacement jail deployment;
+resolve that separate coverage gap before promising it.
 
 ## Approved host-role separation
 

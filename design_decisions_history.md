@@ -51,6 +51,28 @@ architecture or live operation is added here. Documentation only; versions stay
 implementation references above already exist.
 
 
+## 2026-12-11 CET — Recover website fail2ban ownership and qualify the gap
+
+At **2026-11-19 05:32:49 CET**, the user assigned nginx fail2ban rule setup
+to AIOps and kept package installation in base. At 05:33:59 CET the user
+confirmed that base keeps the SSH jail. Current
+[AutoDeploy ownership documentation](https://github.com/kvegh/aap-autodeploy-configascode/blob/880cbfe144845e6670ad5837a098904d8ff6ed85/README.md)
+still places use-case nginx jails with their website owner. This missing
+cross-repository decision belongs in AIOps knowledge too. Its later
+2026-12-07 approximately 12:55 CET refinement limits nginx bans to HTTP/HTTPS;
+the SSH jail retains its own port. Do not inherit an all-ports default.
+
+Qualification from the 2026-12-03 rewrite analysis: old fail2ban stop/reload
+logic was a host-specific audience-NAT workaround, rated unnecessary for the
+lean demo, and not carried forward. Current AIOps source has neither those
+toggles nor nginx-jail declarations. The surviving upstream ownership contract
+therefore does not prove implementation here. Record the coverage gap for
+reconciliation with the current approved demo goal; do not silently reinstate
+the old logic or select a new protection architecture. No package, jail,
+firewall, service or runtime setting was changed. Documentation follows
+`bc03f82e2ccc2f95d3a6d32942ba0b234400d8c7`; versions remain unchanged.
+
+
 ## Narrow fresh-TRA AAP preparation (2.5.1) — 2026-12-09 CET
 
 A read-only diagnostic on the freshly provisioned test TRA at 23:25:08 CET
