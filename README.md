@@ -176,14 +176,16 @@ authenticated Event Stream.
 | `functional-test.yml` | AIOps - Functional Test | Website scenario end to end (below) |
 | `zabbix-legacy.yml` | by hand | TEMPORARY: legacy Zabbix copy as reference (see below) |
 
-The Disable job also removes only the selected website's exact webhook include
+The ordinary Disable-job correction is implemented and published in **2.6.1**.
+The Disable job removes only the selected website's exact webhook include
 before checking nginx. The placeholder then has no configured AAP webhook
 upstream. Enable recreates that include from its current target. Shared website
 content, credentials and other environments' includes are retained. The generic
 VM retire job and AAP instance retire job do not currently invoke this Disable
 job or provide an AIOps frontend decommission hook; automatic full frontend
-cleanup remains a separate integration gap. Disabling a website is not a claim
-that its VM/AAP has been retired.
+cleanup is explicitly **deferred**. No cross-owner retirement hook or new cleanup
+contract is implemented. Disabling a website is not a claim that its VM/AAP has
+been retired.
 
 Focused source check, using the existing core 2.20 execution environment:
 `python3 -m unittest discover -s tests -p test_website_disable_cleanup.py -v`.

@@ -2837,3 +2837,24 @@ across two traversed files. No live nginx, AAP job or publication was run; this
 is a review candidate rather than deployed acceptance.
 
 Local candidate implementation: `54189f217e078c0f88602a8cf07cd7071aeb0d14`. Publication remains held for root review.
+
+
+### 2.6.1 narrow fix published; automatic retirement integration deferred — 2026-12-11 23:04 CET
+
+Primary-agent combined review accepted normal source publication of the ordinary
+Disable-job fix within the existing task scope. Normal SSH publication succeeded
+and independent remote readback matched
+`b38e2d4e41bc26e1cc6be92fb9f868709f19dea7`, containing implementation
+`54189f217e078c0f88602a8cf07cd7071aeb0d14`. This supersedes the earlier candidate
+publication hold for that narrow correction only. The tested executable content
+is unchanged: two native core 2.20 fixtures and focused strict lint passed.
+
+No live AIOps job or private CaC change was run for publication. The separately
+authorized exact-file recovery does not establish a complete live Disable-job
+test. Automatic frontend cleanup during named AAP retirement remains explicitly
+deferred. The source-backed proposal is for existing named-instance retirement
+to call AIOps-owned cleanup with explicitly selected configured owner files
+before removing that AAP's DNS. The cross-owner call/data contract is not
+selected or implemented; no broad file sweeper, new component or hidden
+configuration change is introduced by this release. The v39 continuation is
+independent of that deferred design work.
