@@ -365,6 +365,17 @@ not establish live provisioning, root-password replacement or shutdown.
 Automatic recovery after replacing the management key is outside this setup:
 the vendor bootstrap password no longer works after root rotation.
 
+Selected existing-appliance live acceptance passed: the normal infrastructure
+repeat reported eight successful appliance tasks and zero changes or failures.
+Independent strict SSH checks accepted the vaulted root password, rejected the
+vendor default and confirmed shared-key sudo UID 0. The generic selected-guest
+shutdown succeeded through the guest method without ACPI or forced power-off;
+the original running state and application API readiness were restored. Guest
+identities, all guest power states, selected persistent XML and network
+configuration were preserved. Exact protected deployment receipts are in the
+private companion. This verifies existing-guest password/repeat/shutdown behavior;
+retirement, lost-key recovery and unrelated lifecycle cases remain separate.
+
 ## Demo
 
 - Website: *AIOps - Enable Demo Website* before the session, open

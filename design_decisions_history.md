@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Verify existing-appliance administration and generic shutdown — 2026-12-11 19:01:57 CET
+
+Completed the user's previously approved selected test-appliance acceptance.
+The same normal infrastructure entrypoint applied the published source without
+changing appliance account/key/sudo/root-hash state on repeat. Independent
+strict SSH checks accepted the existing vaulted new root password, rejected
+the exact vendor password and confirmed the existing shared key could obtain
+sudo UID 0. Passwords stayed in protected input files/stdin, never command-line
+arguments or published output; owned temporary material was removed.
+
+The normal generic shutdown job selected only that appliance and succeeded
+through its Python-free guest command. ACPI and forced power-off were skipped.
+The existing operational route restored the initial running state; the normal
+HTTPS application API answered afterward. All observed guest identities/power
+states and selected persistent XML/network configuration matched the baseline.
+No new key/password/source or SSH host-check exception was introduced. The
+source was unchanged from implementation `0c73b15`; this is documentation-only
+acceptance evidence for its published descendant, not a new implementation,
+fresh provisioning, retirement or universal lifecycle acceptance. Exact job
+receipts and tested private revisions remain in the private companion.
+
 ## 2026-12-11 CET — Recover current AIOps knowledge from owning repositories
 
 The user selected repository documentation, IaC and established protected
