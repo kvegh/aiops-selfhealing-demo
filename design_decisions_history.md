@@ -1,5 +1,56 @@
 # Design decisions history
 
+## 2026-12-11 CET — Recover current AIOps knowledge from owning repositories
+
+The user selected repository documentation, IaC and established protected
+inputs as the continuation baseline on 2026-12-08, then explicitly requested
+missing knowledge and decisions be published on 2026-12-11. Chat backups and
+shared Dolt are not the baseline. This does not delete existing records, remove
+Beads as the live tracker or establish successful repository-only recreation.
+Exact decision times are recorded only where known; this is the recording date.
+
+Reconcile README/TODO with published public 2.6.0 (`2f3a22b7bbb9453b021950c7b014625746b53018`)
+and private 0.14.0 (`73ca0477a0126287af4590ce8859d1efa59d4880`): the TRA control
+path is source-delivered, with live module/API/RBAC and functional acceptance
+still separate. Earlier target tests cannot verify the newer orchestration.
+The private companion records protected targets, terminal results and acceptance
+qualifications; public text carries the generic operating contract only.
+
+Recovered supersession: the user withdrew hypervisor split DNS on
+**2026-12-04 18:43 CET**. This supersedes the earlier Infrastructure bullet and
+old TODO prescribing a later switch to names. Keep address-based proxy upstreams;
+expiring guest DNS names had caused nginx configuration validation failures.
+The existing TRA-local AAP CA/name mapping is a different prerequisite and
+remains. Upstream implementation and rationale:
+[AutoDeploy reversal 39eb5cd](https://github.com/kvegh/aap-autodeploy-configascode/commit/39eb5cd11914a036c793b0436c603c16221f0cf7),
+[reservation follow-up 52969e4](https://github.com/kvegh/aap-autodeploy-configascode/commit/52969e4f0edb7ab3dbfe7ca8304423cc5de5205a).
+No DNS or host configuration is changed by this correction.
+
+The old request to pin a certified Podman collection was already resolved by
+community `containers.podman` 1.21.2 (`bbca191`; first-deploy entry below).
+Keep the current pin and content assessment; this review makes no new product
+certification claim. Per-user frontend management was recorded on 2026-11-05
+(exact user-message time not recovered; the live record was created then).
+Retain that future management requirement,
+formal review, repeat-run review and presenter extras as unimplemented/deferred
+intent. Current full-file Basic-auth management is not proof of per-user changes.
+Historical 1.x CloudCLI, writer/import-only and teardown proposals must be
+reconciled before reuse; they do not override the lean rewrite or generic VM
+ownership.
+
+The 2026-12-10 TRA ownership/key-source decision keeps development inputs in
+private AutoDeploy and automation inputs in private AIOps, with separate stable
+Git identities encrypted once in AutoDeploy and referenced on rebuild. Setup
+supplies reusable bootstrap; CCNG owns its installer/provider login inputs.
+Sources: [Setup contract at 05a15d5](https://github.com/kvegh/Setup-Agentic-Dev-Environment/blob/05a15d5ba0d0ce9d94c026c9d40d5dc0deba5ab3/README.md#guest-bootstrap),
+[AIOps entrypoint c42019c](https://github.com/kvegh/aiops-selfhealing-demo/commit/c42019c9c6b41e348a0293ef319017b6cb8cd3f3).
+Derived continuation rule: shared tool capabilities do not imply shared targets,
+provider selection or credentials. No bootstrap integration, credential source,
+architecture or live operation is added here. Documentation only; versions stay
+2.6.0/0.14.0. The documentation commit is identifiable in Git history; executable
+implementation references above already exist.
+
+
 ## Narrow fresh-TRA AAP preparation (2.5.1) — 2026-12-09 CET
 
 A read-only diagnostic on the freshly provisioned test TRA at 23:25:08 CET

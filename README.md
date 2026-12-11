@@ -18,6 +18,47 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
   at its versioned HTTPS browser origin, `ccng-aiops.vXY.<zone>`. The existing
   nginx reverse proxy forwards that deployment name to the demo host.
 
+## Continue from the repositories
+
+Start here, then read the current [decisions](design_decisions_history.md),
+[remaining work](TODO.md) and the private companion's README and decision
+history. Owning Git repositories and established protected credentials are the
+recovery baseline. Restoring transcripts, the old Beads database or a shared
+Dolt service is not required for project understanding. Beads remains the live
+tracker; its historical task state is not deployment authority.
+
+- Public **2.6.0** and private **0.14.0** publish the AIOps-owned TRA entrypoint.
+  Their source checks passed; this new control path has not had live AAP
+  module/API/RBAC or repeat-deployment acceptance. Earlier successful rebuilds
+  used the preceding path. Consult private evidence before describing a target
+  as deployed, accepted or recreatable.
+- Obtain the private companion and its established external Vault/AAP credential
+  bindings. Shared automation identities, subscription/DNS/Git/Hub inputs and
+  the target AAP connection come from private AutoDeploy CaC; CCNG owns its
+  installer and Codex login input. Missing protected access is a prerequisite
+  gap, not permission to generate replacements or copy another target's login.
+- Apply the selected target binding and AAP objects, then synchronize projects
+  and Git inventory before the [deployment sequence](#deploy). Inventory data
+  updates and AAP-object application are different operations. Preserve the
+  separate, unsynchronized website inventory required for fast EDA recovery.
+- Require real website fault/recovery tests, the independent alarm-only agent
+  scenario, normal TLS/MCP checks and protected browser acceptance. A build,
+  handshake, running process or accepted launch alone does not establish them.
+  This documentation update performs none of those live operations.
+
+**Related owners:** [AutoDeploy](https://github.com/kvegh/aap-autodeploy-configascode)
+provides general VM jobs; [CCNG](https://github.com/kvegh/command-center-ng)
+installs on an existing guest. The separately owned, private
+`Setup-Agentic-Dev-Environment` repository supplies reusable development
+bootstrap and deployed MCP verification. Development CaC belongs to private
+AutoDeploy, automation CaC to private AIOps. Their selected targets, providers
+and authentication are independent: installing the same three MCP capabilities
+does not select another environment's endpoints or credentials. The selected
+persistent Git keypairs have one Vault-encrypted source in private AutoDeploy,
+referenced by consumers and reused on rebuild; registration and protected
+credential availability remain prerequisites. This dependency description does
+not claim that AIOps already consumes the development bootstrap.
+
 ## Approved host-role separation
 
 The user approved keeping the demo automation host under AIOps, colocated with
@@ -94,8 +135,8 @@ inventory defines `claude_workspace_root` as that account's `ccng-wd`,
 MCP handshake and EDA-launched Claude set `CLAUDE_CONFIG_DIR` to that same path.
 This preserves the existing provider, model, credentials and MCP permissions.
 It prepares a fresh guest; it does not migrate an existing profile or sessions.
-CCNG's source project and `command_center_revision` must select the approved
-2.x source; the retired `2.0.0-beta` branch is unavailable.
+CCNG's source project and `command_center_revision` must both select `main`;
+the retired `2.0.0-beta` branch is unavailable.
 
 Offline layout regressions run with the project's core 2.20 execution environment:
 `python3 -m unittest discover -s tests -p test_claude_layout.py -v`.
