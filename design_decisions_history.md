@@ -2,6 +2,8 @@
 
 ## 2026-12-12 17:50:06 CET documentation — Read shared settings from the standard AutoDeploy inventory
 
+Implementation commit for the source changes in this entry: `da9e12f03c0aed899a9d07d84566bac622242de6`.
+
 The approved Git-sourced inventory rollout moves AutoDeploy runtime settings
 from the manually applied CoP inventory object into
 `usecases/autodeploy/inventory/hosts.yml`, under `all.vars`. AIOps's infrastructure
