@@ -72,8 +72,7 @@
         images_rclone_low_level_retries: "{{ shared.images_rclone_low_level_retries }}"
       vars:
         shared: >-
-          {{ (autodeploy_inventory_file.controller_inventories
-              | selectattr('name', 'equalto', aiops_infra_autodeploy_inventory.name) | first).variables }}
+          {{ autodeploy_inventory_file.all.vars }}
 
 - name: Start the legacy Zabbix copy
   hosts: hypervisor

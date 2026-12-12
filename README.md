@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Version **2.6.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.7.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -495,6 +495,41 @@ private companion repository `aiops-selfhealing-demo-secrets`:
 Values several use cases share (SSH key, DNS token, Red Hat registration,
 GitHub tokens, the target AAP token) come from the AutoDeploy private
 repository, never copied.
+
+## Shared AutoDeploy inventory
+
+AIOps infrastructure and the legacy appliance reader consume shared non-secret
+settings from the AutoDeploy companion's standard YAML inventory,
+`usecases/autodeploy/inventory/hosts.yml`, under `all.vars`. Apply this source
+with the matching private AIOps 0.15.0 pointer and the AutoDeploy inventory
+migration. The obsolete CoP inventory-name selector is removed. Secrets retain
+their existing Vault/credential inputs; AIOps's Git inventory, target binding and
+unsynchronized website inventory are unchanged.
+
+This is source compatibility for the approved Git-inventory rollout. It performs
+no AAP apply or guest operation and does not establish a deployed result. Before
+normal infrastructure execution, synchronize the public source project and apply
+the matching private inputs through the existing authorized sequence. A cached
+older public project still expects the preceding file layout.
+
+Run the focused source regression in the existing Ansible core 2.20 environment:
+
+```sh
+python3 -m unittest discover -s tests -p test_autodeploy_inventory.py -v
+```
+
+The small test-only Python fixture selects the actual native `include_vars`,
+`set_fact` and `add_host` tasks with generic local data. It checks unchanged
+selected values, lazy treatment of unrelated job-time expressions, and refusal
+of missing shared input. Syntax checks alone do not exercise those templates;
+no extra plugin, module or dependency is introduced. No host is contacted.
+The three focused tests passed on existing core 2.20.10/Python 3.12.15. An
+additional protected comparison of the actual prior and migrated owner files
+preserved all fifteen selected values across both readers. Offline syntax checks
+of both complete playbooks passed with the already installed collections. Strict
+lint was not run successfully because that execution image has no ansible-lint;
+no dependency was installed. Actual deployed infrastructure and end-to-end AAP
+acceptance remain separate.
 
 ## Credentials
 

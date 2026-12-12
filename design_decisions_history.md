@@ -1,5 +1,30 @@
 # Design decisions history
 
+## 2026-12-12 17:50:06 CET documentation — Read shared settings from the standard AutoDeploy inventory
+
+The approved Git-sourced inventory rollout moves AutoDeploy runtime settings
+from the manually applied CoP inventory object into
+`usecases/autodeploy/inventory/hosts.yml`, under `all.vars`. AIOps's infrastructure
+and legacy appliance consumers use that owning file directly; the matching
+private pointer changes with them and the obsolete inventory-name selector is
+removed. Keeping the old shape would either break these consumers or duplicate
+the shared settings. Native `include_vars` and lazy template evaluation remain;
+no new helper, plugin, secret source, runtime policy or inventory sync is added.
+
+This coordinated source change is public 2.7.0 / private 0.15.0. The existing
+AIOps Git inventory and fast, unsynchronized website inventory are preserved.
+Three focused native-Ansible regressions passed on existing core 2.20.10 /
+Python 3.12.15, including both actual reader tasks, unused unresolved templates
+and missing-input refusal. A protected real prior/migrated owner-file comparison
+also preserved all fifteen selected values; the only reported change was an
+in-memory `add_host`, with no connection. Full-playbook syntax checks passed after
+mounting the existing installed collections read-only. Initial syntax checks
+without that mount could not resolve community.libvirt. Strict lint remains
+unperformed because the selected image has no ansible-lint; no tool was installed.
+These checks do not prove AAP/guest deployment. Source publication, live apply
+and end-to-end acceptance are not established by this draft. Implementation commit reference will be added
+after the coordinated implementation commit exists.
+
 ## Verify existing-appliance administration and generic shutdown — 2026-12-11 19:01:57 CET
 
 Completed the user's previously approved selected test-appliance acceptance.

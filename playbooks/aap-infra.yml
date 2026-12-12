@@ -75,9 +75,9 @@
         name: autodeploy_vault
       no_log: true
 
-    # include_vars, not lookup + from_yaml: the file has !unsafe values, which
-    # only Ansible's own loader reads. Templating is lazy, so only the values
-    # picked below are evaluated, never the file's other templates.
+    # Shared settings now live in AutoDeploy's standard YAML inventory.
+    # Native include_vars retains lazy templating: this consumer evaluates only
+    # the selected settings, not unrelated AutoDeploy job-time expressions.
     - name: Load the AutoDeploy inventory file
       ansible.builtin.include_vars:
         file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_inventory.file }}"
@@ -96,8 +96,7 @@
         aiops_ca_cert: "{{ shared.autodeploy_ca_cert }}"
       vars:
         shared: >-
-          {{ (autodeploy_inventory_file.controller_inventories
-              | selectattr('name', 'equalto', aiops_infra_autodeploy_inventory.name) | first).variables }}
+          {{ autodeploy_inventory_file.all.vars }}
 
     # The private configuration selects versioned names and stable frontend aliases.
     - name: Name the website and the proxied frontends
