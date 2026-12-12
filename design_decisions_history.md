@@ -1,5 +1,17 @@
 # Design decisions history
 
+## 2026-12-12 19:42:24 CET — Keep the deferred frontend-retirement item in the owning TODO
+
+The user asked whether deferred work is documented in its repository and asked
+about recording the missing items in TODOs. Add the already deferred named-AAP
+frontend cleanup integration to the existing TODO, linking current README limits.
+The Disable job's webhook-include cleanup is not a full frontend retirement hook.
+Ownership, exact cleanup scope and preservation boundaries remain undecided;
+this note starts no implementation, cleanup or live test. Beads retains live
+status/ownership. README already links TODO; code, version and protected inputs
+are unchanged. TODO implementation: `3b04c42`.
+
+
 ## 2026-12-12 17:50:06 CET documentation — Read shared settings from the standard AutoDeploy inventory
 
 Implementation commit for the source changes in this entry: `da9e12f03c0aed899a9d07d84566bac622242de6`.
