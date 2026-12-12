@@ -14,6 +14,12 @@
   a job deletes objects marked absent, verifies, then removes the entries
   from Git. Until then: set `state: absent`, run the apply, delete the entry
   by hand.
+- **Frontend cleanup during AAP retirement (`bead-wd-r1wn`, deferred):**
+  Integrate AIOps frontend cleanup with retirement of an explicitly named AAP
+  instance. The existing Disable job's webhook-include cleanup is not a full
+  frontend decommission hook. Define ownership, exact cleanup scope and
+  preservation boundaries before implementation; see the
+  [current playbook limits](README.md#playbooks).
 - **Frontend user management:** retain the requested CaC-backed management of
   intended web-login users without overwriting unrelated entries. The current
   protected full-file authentication apply and the accepted operator correction
