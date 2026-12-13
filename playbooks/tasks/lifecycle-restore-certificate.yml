@@ -1,0 +1,176 @@
+---
+- name: Re-read only the recorded certificate material
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    follow: false
+    checksum_algorithm: sha256
+  loop: "{{ aiops_lifecycle_effect.applied }}"
+  register: aiops_lifecycle_certificate_current
+
+- name: Preserve renewed or otherwise changed certificate material
+  ansible.builtin.assert:
+    that: >-
+      not item.stat.exists or
+      (item.stat.mode == item.item.mode and item.stat.uid == item.item.uid and item.stat.gid == item.item.gid
+       and ((item.stat.islnk and item.stat.lnk_source == item.item.lnk_source)
+            if item.item.islnk else (item.stat.isreg and item.stat.checksum == item.item.checksum)))
+    fail_msg: A certificate changed after deployment; retain the later valid material and reconcile its ownership.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_current.results }}"
+
+- name: Inspect the exact named lineage directories without following links
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop: "{{ aiops_lifecycle_effect.directories }}"
+  register: aiops_lifecycle_certificate_directories_now
+
+- name: Preserve replaced or linked certificate lineage directories
+  ansible.builtin.assert:
+    that: not item.stat.exists or (item.stat.isdir and not item.stat.islnk)
+    fail_msg: A certificate lineage directory changed type; preserve it for reconciliation.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_directories_now.results }}"
+
+- name: Check existing named lineage directories for later unrecorded files
+  ansible.builtin.find:
+    paths: >-
+      {{ aiops_lifecycle_certificate_directories_now.results | selectattr('stat.exists')
+         | map(attribute='item') | list }}
+    recurse: false
+    hidden: true
+    file_type: any
+  register: aiops_lifecycle_certificate_entries_now
+  when: aiops_lifecycle_certificate_directories_now.results | selectattr('stat.exists') | list | length > 0
+
+- name: Preserve any later-added certificate lineage children
+  ansible.builtin.assert:
+    that: >-
+      aiops_lifecycle_certificate_entries_now.files | default([]) | map(attribute='path') | difference(
+        aiops_lifecycle_effect.applied | map(attribute='path') | list) | length == 0
+    fail_msg: The named certificate lineage has later children; retain them and reconcile before removal.
+    quiet: true
+
+# Existing certbot owns its complete named lineage and renewal metadata.
+# No certified module exposes that existing-client operation; never delete the
+# shared ACME account, global directory or another certificate by a file prefix.
+# Justification: ../../README.md#deployment-only-infrastructure-reversal.
+# nginx -T frames each file as a header, its exact bytes and one newline.
+# Retain that framing and verify every section against the current file: a
+# header-like comment cannot impersonate an owned configuration boundary.
+# Native source: https://github.com/nginx/nginx/blob/master/src/core/nginx.c
+- name: Read current nginx configuration before deleting certificate material
+  ansible.builtin.command:
+    argv: [nginx, -T]
+    strip_empty_ends: false
+  register: aiops_lifecycle_certificate_nginx
+  changed_when: false
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Parse bounded exact nginx configuration file sections
+  ansible.builtin.set_fact:
+    aiops_lifecycle_certificate_nginx_sections: >-
+      {{ aiops_lifecycle_certificate_nginx.stdout
+         | regex_findall('(?ms)^# configuration file (/[^\r\n]+):\n(.*?)(?=^# configuration file /[^\r\n]+:\n|\Z)') }}
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Require complete unambiguous nginx output before classifying consumers
+  ansible.builtin.assert:
+    that:
+      - aiops_lifecycle_certificate_nginx.stdout | length <= 4194304
+      - aiops_lifecycle_certificate_nginx.stdout.startswith('# configuration file /')
+      - aiops_lifecycle_certificate_nginx_sections | length > 0
+      - aiops_lifecycle_certificate_nginx_sections | length <= 128
+      - aiops_lifecycle_certificate_nginx_sections | map('first') | unique(case_sensitive=true) | length == aiops_lifecycle_certificate_nginx_sections | length
+      - >-
+        aiops_lifecycle_certificate_nginx.stdout
+        | regex_replace('(?ms)^# configuration file (/[^\r\n]+):\n(.*?)(?=^# configuration file /[^\r\n]+:\n|\Z)', '') == ''
+    fail_msg: Nginx configuration output is incomplete, ambiguous or exceeds the bounded review size; reconcile before removal.
+    quiet: true
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Require exact absolute nginx configuration paths
+  ansible.builtin.assert:
+    that:
+      - item[0].startswith('/')
+      - "'..' not in item[0].split('/')"
+      - "':' not in item[0]"
+    fail_msg: An nginx configuration boundary has an unsupported file identity.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_nginx_sections | default([]) }}"
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Inspect bounded current nginx configuration files
+  ansible.builtin.stat:
+    path: "{{ item[0] }}"
+    follow: true
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  loop: "{{ aiops_lifecycle_certificate_nginx_sections | default([]) }}"
+  register: aiops_lifecycle_certificate_nginx_stats
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Require every dumped nginx file to remain an ordinary bounded file
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg | default(false)
+      - item.stat.size | default(1048577) <= 1048576
+    fail_msg: A dumped nginx configuration disappeared, changed type or exceeds the bounded read size.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_nginx_stats.results | default([]) }}"
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Read current nginx bytes to prove every configuration boundary
+  ansible.builtin.slurp:
+    src: "{{ item.item[0] }}"
+  loop: "{{ aiops_lifecycle_certificate_nginx_stats.results | default([]) }}"
+  register: aiops_lifecycle_certificate_nginx_files
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Reject truncated output or embedded counterfeit nginx boundaries
+  ansible.builtin.assert:
+    that: item.item.item[1] == (item.content | b64decode) ~ '\n'
+    fail_msg: An nginx dump section differs from its current source file; preserve the certificate and reconcile the ambiguous output.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_nginx_files.results | default([]) }}"
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Preserve a certificate still referenced by another nginx configuration
+  ansible.builtin.assert:
+    that: >-
+      certificate_prefix not in (item.content | b64decode)
+      or (aiops_lifecycle_expected_phase == 'preflight'
+          and owned | length == 1 and owned[0].applied.exists
+          and item.content == owned[0].applied.content
+          and item.item.stat.mode == owned[0].applied.mode
+          and item.item.stat.uid == owned[0].applied.uid
+          and item.item.stat.gid == owned[0].applied.gid)
+    fail_msg: Another current nginx configuration still uses this certificate; preserve it and reconcile the later consumer.
+    quiet: true
+  vars:
+    certificate_prefix: "/etc/letsencrypt/live/{{ aiops_lifecycle_effect.identity }}/"
+    owned: >-
+      {{ usecase_infra_receipt.external_effects | default([])
+         | selectattr('kind', 'equalto', 'file')
+         | selectattr('target', 'equalto', 'hypervisor')
+         | selectattr('identity', 'equalto', item.item.item[0]) | list }}
+  loop: "{{ aiops_lifecycle_certificate_nginx_files.results | default([]) }}"
+  when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
+
+- name: Remove only an unchanged deployment-created certificate lineage
+  ansible.builtin.command:
+    argv: [certbot, delete, '--cert-name', "{{ aiops_lifecycle_effect.identity }}", '--non-interactive']
+  when:
+    - aiops_lifecycle_expected_phase == 'after_retire'
+    - aiops_lifecycle_certificate_current.results | selectattr('stat.exists') | list | length > 0
+  changed_when: true
+
+- name: Require this selected certificate material to be absent on verification
+  ansible.builtin.assert:
+    that: not item.stat.exists
+    fail_msg: Recorded deployment-created certificate material remains.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_current.results }}"
+  when: aiops_lifecycle_expected_phase == 'verify'

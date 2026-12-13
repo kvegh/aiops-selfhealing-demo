@@ -1,0 +1,123 @@
+---
+- name: Read the actual selected infrastructure domain XML
+  community.libvirt.virt:
+    name: "{{ aiops_lifecycle_vm.name }}"
+    command: get_xml
+  register: aiops_lifecycle_domain
+
+- name: Read the domain UUID with native XML support
+  community.general.xml:
+    xmlstring: "{{ aiops_lifecycle_domain.get_xml }}"
+    xpath: /domain/uuid
+    content: text
+  register: aiops_lifecycle_uuid
+  delegate_to: localhost
+  become: false
+
+- name: Read the domain's actual disk sources
+  community.general.xml:
+    xmlstring: "{{ aiops_lifecycle_domain.get_xml }}"
+    xpath: /domain/devices/disk[@device='disk']/source
+    content: attribute
+  register: aiops_lifecycle_disks
+  delegate_to: localhost
+  become: false
+
+- name: Read the domain's actual network and MAC
+  community.general.xml:
+    xmlstring: "{{ aiops_lifecycle_domain.get_xml }}"
+    xpath: /domain/devices/interface
+    count: true
+  register: aiops_lifecycle_interfaces
+  delegate_to: localhost
+  become: false
+
+- name: Read the actual selected NIC network
+  community.general.xml:
+    xmlstring: "{{ aiops_lifecycle_domain.get_xml }}"
+    xpath: /domain/devices/interface[@type='network']/source
+    content: attribute
+  register: aiops_lifecycle_nic_network
+  delegate_to: localhost
+  become: false
+
+- name: Read the actual selected NIC MAC
+  community.general.xml:
+    xmlstring: "{{ aiops_lifecycle_domain.get_xml }}"
+    xpath: /domain/devices/interface/mac
+    content: attribute
+  register: aiops_lifecycle_nic_mac
+  delegate_to: localhost
+  become: false
+
+- name: Require this deployment's single exact disk and declared NIC
+  ansible.builtin.assert:
+    that:
+      - aiops_lifecycle_uuid.matches | length == 1
+      - aiops_lifecycle_uuid.matches[0].uuid is match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+      - aiops_lifecycle_uuid.matches[0].uuid != '00000000-0000-0000-0000-000000000000'
+      - aiops_lifecycle_disks.matches | map(attribute='source.file') | list == [infra.aiops_infra_vm_dir ~ '/' ~ aiops_lifecycle_vm.name ~ '.qcow2']
+      - aiops_lifecycle_interfaces.count == 1
+      - aiops_lifecycle_nic_network.matches | map(attribute='source.network') | list == [infra.aiops_infra_network]
+      - aiops_lifecycle_nic_mac.matches | map(attribute='mac.address') | map('lower') | list == [aiops_lifecycle_vm.mac | lower]
+    fail_msg: The created VM does not match the deployment's exact disk and network identity.
+    quiet: true
+
+- name: Assemble actual selected guest identity without inventing inventory hosts
+  ansible.builtin.set_fact:
+    aiops_lifecycle_vm_identity:
+      created_by_deploy_usecase: >-
+        {{ aiops_lifecycle_created_by_this_run | default(false)
+           or (infra.aiops_lifecycle_previous.created_vms | default([])
+               | selectattr('created_by_deploy_usecase', 'equalto', true)
+               | selectattr('provider_uuid', 'equalto', aiops_lifecycle_provider_uuid)
+               | selectattr('uuid', 'equalto', aiops_lifecycle_uuid.matches[0].uuid | lower)
+               | selectattr('name', 'equalto', aiops_lifecycle_vm.name) | list | length > 0) }}
+      provider_uuid: "{{ aiops_lifecycle_provider_uuid }}"
+      name: "{{ aiops_lifecycle_vm.name }}"
+      os: "{{ aiops_lifecycle_vm.os }}"
+      ip: "{{ aiops_lifecycle_vm.ip }}"
+      uuid: "{{ aiops_lifecycle_uuid.matches[0].uuid | lower }}"
+      disks: "{{ aiops_lifecycle_disks.matches | map(attribute='source.file') | list }}"
+      nics:
+        - network: "{{ aiops_lifecycle_nic_network.matches[0].source.network }}"
+          mac: "{{ aiops_lifecycle_nic_mac.matches[0].mac.address | lower }}"
+          ip: "{{ aiops_lifecycle_vm.ip }}"
+      inventory_hosts: []
+
+- name: Retain the selected actual VM reference independently of creation ownership
+  ansible.builtin.set_fact:
+    aiops_lifecycle_new_vm_references: >-
+      {{ aiops_lifecycle_new_vm_references | default([])
+         | rejectattr('uuid', 'equalto', aiops_lifecycle_vm_identity.uuid) | list
+         + [aiops_lifecycle_vm_identity] }}
+
+- name: Retain only proven new creation evidence
+  ansible.builtin.set_fact:
+    aiops_lifecycle_new_vm_receipts: >-
+      {{ aiops_lifecycle_new_vm_receipts | default([]) + [aiops_lifecycle_vm_identity] }}
+  when: aiops_lifecycle_created_by_this_run | default(false)
+
+- name: Persist actual guest creation before later setup can fail
+  ansible.builtin.copy:
+    content: >-
+      {{ infra.aiops_lifecycle_previous | combine({'schema_version': 1, 'complete': false, 'effects_complete': false,
+          'provider_uuid': aiops_lifecycle_provider_uuid,
+          'created_vms': (infra.aiops_lifecycle_previous.created_vms | default([])
+             | rejectattr('name', 'in', aiops_lifecycle_new_vm_receipts | default([]) | map(attribute='name') | list) | list)
+             + aiops_lifecycle_new_vm_receipts | default([]),
+          'referenced_vms': (infra.aiops_lifecycle_previous.referenced_vms | default([])
+             | rejectattr('provider_uuid', 'equalto', aiops_lifecycle_provider_uuid) | list)
+             + (infra.aiops_lifecycle_previous.referenced_vms | default([])
+                | selectattr('provider_uuid', 'equalto', aiops_lifecycle_provider_uuid)
+                | rejectattr('uuid', 'in', aiops_lifecycle_new_vm_references | map(attribute='uuid') | list) | list)
+             + aiops_lifecycle_new_vm_references,
+          'external_effects': (infra.aiops_lifecycle_previous.external_effects | default([])
+             | rejectattr('identity', 'in', (aiops_lifecycle_file_effects | default({})).keys() | list) | list)
+             + (aiops_lifecycle_file_effects | default({})).values() | list,
+          'hooks': infra.aiops_lifecycle_previous.hooks | default({})}) | to_nice_json }}
+    dest: "{{ infra.usecase_infra_receipt_file }}"
+    mode: '0600'
+  delegate_to: localhost
+  become: false
+  diff: false

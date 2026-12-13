@@ -1,0 +1,90 @@
+---
+- name: Connect only the recorded AIOps deployment targets
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Load the protected owning reversal connection
+      ansible.builtin.include_tasks: tasks/lifecycle-connect.yml
+
+- name: Reverse only selected TRA configuration without retiring the runtime guest
+  hosts: aiops_lifecycle_tra
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Check or reverse only the recorded TRA fields
+      ansible.builtin.include_tasks: tasks/lifecycle-restore-file.yml
+      loop: "{{ usecase_infra_receipt.external_effects | selectattr('target', 'defined') | selectattr('target', 'equalto', 'tra') | list }}"
+      loop_control:
+        loop_var: aiops_lifecycle_effect
+      vars:
+        aiops_lifecycle_restore: "{{ aiops_lifecycle_expected_phase == 'before_retire' }}"
+        aiops_lifecycle_verify: "{{ aiops_lifecycle_expected_phase in ['after_retire', 'verify'] }}"
+    - name: Rebuild trust only after reversing the selected CA anchor
+      ansible.builtin.command: update-ca-trust extract
+      when: aiops_lifecycle_expected_phase == 'before_retire'
+      changed_when: true
+
+- name: Guard and restore only recorded AIOps edge effects
+  hosts: aiops_lifecycle_hypervisor
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Check or reverse recorded ordinary files before their directories
+      ansible.builtin.include_tasks: tasks/lifecycle-restore-file.yml
+      loop: >-
+        {{ usecase_infra_receipt.external_effects | selectattr('target', 'defined')
+           | selectattr('target', 'equalto', 'hypervisor')
+           | rejectattr('kind', 'in', ['directory', 'retained_directory']) | list
+           + usecase_infra_receipt.external_effects | selectattr('target', 'defined')
+           | selectattr('target', 'equalto', 'hypervisor')
+           | selectattr('kind', 'in', ['directory', 'retained_directory']) | list | reverse | list }}
+      loop_control:
+        loop_var: aiops_lifecycle_effect
+      vars:
+        aiops_lifecycle_restore: "{{ aiops_lifecycle_expected_phase == 'after_retire' }}"
+        aiops_lifecycle_verify: "{{ aiops_lifecycle_expected_phase == 'verify' }}"
+
+    - name: Guard or remove only deployment-created certificate identities
+      ansible.builtin.include_tasks: tasks/lifecycle-restore-certificate.yml
+      loop: "{{ usecase_infra_receipt.external_effects | selectattr('kind', 'equalto', 'certificate') | list }}"
+      loop_control:
+        loop_var: aiops_lifecycle_effect
+
+    - name: Validate nginx after the selected configuration reversal
+      ansible.builtin.command:
+        argv: [nginx, -t]
+      changed_when: false
+      when: aiops_lifecycle_expected_phase in ['after_retire', 'verify']
+
+    - name: Reload only after the restored nginx configuration validates
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      when: aiops_lifecycle_expected_phase == 'after_retire'
+
+- name: Restore only the recorded public DNS changes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  no_log: true
+  tasks:
+    - name: Guard or reverse only the selected exact DNS records
+      ansible.builtin.include_tasks: tasks/lifecycle-restore-dns.yml
+      loop: "{{ usecase_infra_receipt.external_effects | selectattr('kind', 'equalto', 'dns') | list }}"
+      loop_control:
+        loop_var: aiops_lifecycle_effect
+
+    - name: Remove only this hook's temporary connection key
+      ansible.builtin.file:
+        path: "{{ aiops_lifecycle_key.path }}"
+        state: absent

@@ -1,5 +1,149 @@
 # AIOps self-healing demo
 
+Working source **2.8.0** adds protected infrastructure receipts, owning reversal
+hooks and actual shared-VM references to the Zabbix/EDA/AAP self-healing demo.
+Implementation commit and publication are pending coordinated delivery. No live
+deployment/removal or 2.8.0 functional acceptance is claimed.
+
+Removal treats a VM created by Deploy UseCase as one complete unit, including
+later workload data and its snapshots; the user confirmed that data is volatile.
+Pre-existing/reused VMs and separate runtime-created resources remain preserved.
+Exact creation identity and bounded artifact checks still apply.
+
+The user approved a cross-AAP shared-VM registry addition on 2026-12-13.
+Receipt producers identify the actual libvirt provider through its host
+UUID and list every selected deployment infrastructure VM reference, including
+reused guests. Registry identity is provider UUID plus domain UUID; aliases and
+IP addresses do not establish it. References grant no deletion provenance, and
+the runtime-created TRA remains excluded. The owning source now emits top-level
+`provider_uuid`, full `referenced_vms` for selected created/reused guests and the
+same provider identity on every `created_vms` proof. A prior creation proof
+without the actual provider identity must be reconciled; it is not silently
+upgraded from today's alias or address. Partial references stay in incomplete
+receipts, and completion requires matching references for all creation proofs.
+Use matching AutoDeploy source with its global encrypted VM consumer registry
+and exact last-consumer retirement; this repository's receipt alone cannot
+establish exclusive use. Combined deployed acceptance remains unverified.
+
+A reference's creation flag represents exact retained creation provenance,
+including an owned rerun. It is true only for this run's proven creation or a
+prior creation proof matching provider UUID, domain UUID and name. Genuinely
+unowned reuse remains false; matching a name alone never upgrades ownership.
+Missing indicators default to false; only successful actual creation branches
+pass true. Nil or malformed domain/provider identities stop before a usable
+receipt is published.
+
+The existing virt modules do not return the host UUID, so a read-only
+`virsh --connect qemu:///system capabilities` uses their existing provider URI
+and client dependency; native XML tasks parse its `/capabilities/host/uuid`.
+No connection alias, credential value or source-route argument enters VM
+registry identity. Earlier references are retained across repeated/tagged runs.
+
+
+## Deployment-only infrastructure reversal
+
+The user approved explicit owning reversal playbooks and one protected lifecycle
+record per AAP instance on 2026-12-13. AutoDeploy remains the combined removal
+owner; AIOps supplies an actual deployment receipt and its reversal/verification
+hooks. The source work does not authorize or perform live removal. Shared-object
+versioning and EE-version consumer mappings remain deferred.
+
+The receipt covers only effects of `Deploy UseCase` infrastructure jobs. It must
+distinguish newly created guests from preexisting guests, preserve earlier
+baselines on repeat, and exclude the runtime-created TRA. Reversal must preserve
+shared ACME/base resources, runtime-created data and later configuration edits.
+Missing provenance or unavailable prior protected values blocks the dependent
+change; an incomplete receipt never claims complete cleanup coverage.
+
+The caller supplies owner-private `usecase_infra_receipt_file` and
+`usecase_infra_previous_receipt_file` paths. The outer AutoDeploy lifecycle
+encrypts persisted receipt data with the established Vault input; receipt output
+and temporary protected data must never be published unencrypted. Implementation,
+source fixtures and live acceptance are separate outcomes and are recorded below
+when verified. The implementation commit is recorded in the decision history after publication.
+
+Receipt-aware deployment preserves shared appliance downloads/base images as
+`retained_shared` entries with the logical `base` consumer. It refuses an
+unknown preexisting Zabbix appliance before mutation: the normal bootstrap
+converges account, keys, sudo and root credentials, whose earlier state cannot
+be inferred. Fresh appliances and repeats with protected creation provenance
+are the supported route; ordinary untracked deployment remains unchanged.
+
+The source now emits a protected receipt containing the earliest before state,
+actual latest applied fields, exact newly created VM identities and four owning
+hooks: `playbooks/lifecycle-preflight.yml`, `lifecycle-before-retire.yml`,
+`lifecycle-after-retire.yml` and `lifecycle-verify.yml`. Their SHA256 values are
+computed from the actual checked-out files; AutoDeploy pins the whole source
+commit independently. Existing catalog `infra_repository`, `infra_ref` and
+`infra_playbook` bindings remain sufficient; there is no second installer or
+new catalog enablement flag.
+
+This first draft holds combined removal before quiesce when any referenced VM
+is retained and the receipt has external effects/hooks. The owning reversals do
+not yet prove sharing-aware cleanup of those external resources. Referenced VMs
+stay protected and the operation needs explicit reconciliation; no automatic
+bypass or additional external-resource registry is included. Unsupported storage
+or missing provenance also requires reconciliation.
+
+Preflight performs reads on the selected edge, DNS and guest fields. The before
+hook restores only recorded TRA CA/hosts fields; it never retires TRA. The after
+hook restores ordinary files/metadata and exact DNS records, removes unchanged
+deployment-created certificate lineages and validates/reloads nginx. Verify
+checks the prior applicable state. Every mutation rechecks its current selected
+fields; later edits, renewed certificates and added lineage files block cleanup.
+Before certificate deletion, a protected `nginx -T` read must also establish that
+no current nginx configuration still references the selected named lineage,
+following the [Certbot deletion procedure](https://eff-certbot.readthedocs.io/en/stable/using.html#safely-deleting-certificates).
+Only the selected `/etc/hosts` entry is recorded/restored. New directories with
+runtime-created children remain, and the shared nginx include parent remains;
+cleanup never recursively removes those directories or neighboring data.
+
+Native modules handle ordinary file, metadata, service and XML operations.
+Coreutils `stat` supplies the SELinux context absent from builtin stat's return
+data. `rmdir` supplies nonrecursive empty-directory removal; `file: absent`
+would recurse. The existing certbot client removes only its verified exact named
+lineage; no certified module drives that existing client. The existing GoDaddy
+v3 API remains necessary because the checked certified/native collections do not
+provide its record interface. These small native commands/API tasks introduce no
+custom runtime helper or new dependency. Previous authentication file bytes stay
+only in the protected receipt; certificate private keys are never copied into it.
+The temporary SSH key stays in the outer hook's owner-private invocation scratch,
+whose `always` cleanup also covers a failed owning hook.
+
+Run the owning source fixtures with the existing core 2.20 EE and the declared
+`community.general` 13.5.0 collection:
+
+```sh
+python3 -m unittest discover -s tests -p test_infra_lifecycle.py -v
+```
+
+They use only owned temporary files and a local DNS fixture. They check actual
+native before/applied capture, file and hosts-entry restoration, later-edit
+refusal, preservation of runtime children, exact DNS reversal/repeat, complete
+certificate-lineage capture/guards, VM XML identity capture and receipt merging.
+They do not establish live DNS permissions, certbot deletion, nginx reload,
+guest retirement or a complete AAP deployment/removal run. Authorized deployed acceptance remains separate from source verification and publication.
+
+Recorded source checks used core 2.20.10, Python 3.12.15 and the installed
+`community.general` 13.5.0:
+
+- The initial consolidated infrastructure suite passed 32/32 in 115.894 seconds;
+  later registry/provenance/domain changes received focused native checks.
+- Final domain/provenance composition passed three methods in 37.637 seconds.
+  The actual shared model accepted three valid created/owned/unowned outputs
+  and rejected three contradictory proofs. Earlier focused checks covered
+  cumulative evidence, exact NICs, provider mismatch and completion membership.
+- Infrastructure/four hook syntax checks passed, with the changed entrypoint
+  checked again after the guards. Earlier strict production lint passed 19
+  selected YAML files; that full lint/suite was not repeated after the final
+  registry changes. Final affected YAML/Python parsing and whitespace passed.
+
+The initial prior-state `nginx -t` guard has syntax coverage but no execution
+fixture or real nginx acceptance. No live DNS/certbot/nginx/guest retirement,
+complete combined removal, recreation or formal review ran for this feature.
+The [decision history](design_decisions_history.md) retains intermediate evidence
+and pending implementation/publication references.
+
 ## Project labels — source 2.7.1
 
 The user selected `aiops_selfhealing` as this project's AAP label on 2026-12-13.
@@ -15,14 +159,14 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired source versions: public **2.7.1**, private **0.15.1**.
+Paired source versions: public **2.8.0**, private **0.15.1**. The private label/configuration baseline is unchanged by the receipt implementation.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
 for the approved scope and verification limits.
 
 
-Version **2.7.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.8.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:

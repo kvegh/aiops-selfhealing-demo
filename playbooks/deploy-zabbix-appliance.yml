@@ -87,6 +87,17 @@
               address: "{{ vm.mac }}"
         autostart: true
       when: vm.name not in defined_vms.stdout_lines
+      register: aiops_lifecycle_appliance_created
+
+    - name: Capture actual appliance creation separately from reused guests
+      ansible.builtin.include_tasks: tasks/lifecycle-capture-vm.yml
+      vars:
+        aiops_lifecycle_vm: "{{ vm | combine({'os': 'linux'}) }}"
+        aiops_lifecycle_created_by_this_run: true
+      when:
+        - infra.usecase_infra_receipt_file is defined
+        - aiops_lifecycle_appliance_created.changed
+      no_log: true
 
     # The Zabbix CaC job (after the AAP content) needs the API.
     - name: Wait for the Zabbix frontend

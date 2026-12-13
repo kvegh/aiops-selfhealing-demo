@@ -1,0 +1,5 @@
+---
+- name: Verify the recorded AIOps infrastructure reversal outcomes
+  ansible.builtin.import_playbook: lifecycle-reverse.yml
+  vars:
+    aiops_lifecycle_expected_phase: verify

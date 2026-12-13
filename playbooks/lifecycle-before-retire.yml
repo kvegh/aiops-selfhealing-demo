@@ -1,0 +1,5 @@
+---
+- name: Reverse only recorded AIOps fields needed before guest retirement
+  ansible.builtin.import_playbook: lifecycle-reverse.yml
+  vars:
+    aiops_lifecycle_expected_phase: before_retire

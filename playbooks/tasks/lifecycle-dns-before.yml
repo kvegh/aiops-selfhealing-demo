@@ -1,0 +1,44 @@
+---
+- name: Refuse ambiguous DNS baselines before publishing a record
+  ansible.builtin.assert:
+    that: item.json['items'] | length <= 1
+    fail_msg: The exact DNS name has multiple records; reconcile its baseline before receipt-aware publication.
+    quiet: true
+  loop: "{{ dns_existing.results }}"
+
+- name: Capture only the exact DNS identity and fields this deployment manages
+  ansible.builtin.set_fact:
+    aiops_lifecycle_dns_current_values: >-
+      {{ aiops_lifecycle_dns_current_values | default({}) | combine({item.item:
+           [{'recordId': record.recordId | string, 'name': record.name, 'type': record.type,
+             'data': record.data, 'ttl': record.ttl | int}] if item.json['items'] | length == 1 else []}) }}
+  vars:
+    record: "{{ item.json['items'] | first | default({}) }}"
+  loop: "{{ dns_existing.results }}"
+
+- name: Preserve later DNS changes before a repeated deployment
+  ansible.builtin.assert:
+    that: previous | length == 0 or aiops_lifecycle_dns_current_values[item.item] == previous.applied
+    fail_msg: A selected DNS record changed after the preceding apply; reconcile it before deployment.
+    quiet: true
+  loop: "{{ dns_existing.results }}"
+  vars:
+    previous: >-
+      {{ aiops_lifecycle_previous.external_effects | default([]) | selectattr('kind', 'equalto', 'dns')
+         | selectattr('identity', 'equalto', item.item) | first | default({}) }}
+
+- name: Keep the original DNS values before any write
+  ansible.builtin.set_fact:
+    aiops_lifecycle_dns_effects: >-
+      {{ aiops_lifecycle_dns_effects + [{'kind': 'dns', 'identity': item.item,
+          'zone': aiops_dns_zone,
+          'before': previous.before | default(aiops_lifecycle_dns_current_values[item.item]),
+          'applied': previous.applied | default([])}] }}
+  loop: "{{ dns_existing.results }}"
+  vars:
+    previous: >-
+      {{ aiops_lifecycle_previous.external_effects | default([]) | selectattr('kind', 'equalto', 'dns')
+         | selectattr('identity', 'equalto', item.item) | first | default({}) }}
+
+- name: Persist protected DNS baselines before publishing records
+  ansible.builtin.include_tasks: lifecycle-write-receipt.yml

@@ -153,6 +153,120 @@
       loop_control:
         label: "{{ item.name }}"
 
+    - name: Initialize protected deployment-only provenance when requested
+      ansible.builtin.include_tasks: tasks/lifecycle-initialize.yml
+      when: usecase_infra_receipt_file is defined
+      no_log: true
+
+- name: Capture deployment baselines before changing the hypervisor
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tags: [always]
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+  tasks:
+    - name: Guard and capture only this tracked deployment
+      when: infra.usecase_infra_receipt_file is defined
+      no_log: true
+      block:
+        - name: Require an applicable prior nginx configuration before recording its reversal
+          ansible.builtin.command:
+            argv: [nginx, -t]
+          changed_when: false
+          when: infra.aiops_lifecycle_full or infra.aiops_lifecycle_auth
+
+        - name: List existing domains before any provisioning
+          community.libvirt.virt:
+            command: list_vms
+          register: aiops_lifecycle_domains_before
+
+        - name: Bind selected infrastructure references to the actual provider
+          ansible.builtin.include_tasks: tasks/lifecycle-provider.yml
+
+        - name: Record selected reused infrastructure guests without creation authority
+          ansible.builtin.include_tasks: tasks/lifecycle-capture-vm.yml
+          vars:
+            aiops_lifecycle_vm: "{{ item }}"
+            aiops_lifecycle_created_by_this_run: false
+          loop: >-
+            {{ (infra.aiops_infra_rhel_vms | rejectattr('name', 'equalto', infra.aiops_tra_vm_name)
+                 | map('combine', {'os': 'rhel'}) | list)
+               + [infra.zabbix_appliance_vm | combine({'os': 'linux'})] }}
+          when:
+            - infra.aiops_lifecycle_full
+            - item.name in aiops_lifecycle_domains_before.list_vms
+
+        - name: Refuse unknown preexisting appliance administration before mutation
+          ansible.builtin.assert:
+            that: >-
+              not infra.aiops_lifecycle_full or infra.zabbix_appliance_vm.name not in aiops_lifecycle_domains_before.list_vms
+              or infra.zabbix_appliance_vm.name in
+                 (infra.aiops_lifecycle_previous.created_vms | default([]) | map(attribute='name') | list)
+            fail_msg: The preexisting appliance lacks protected creation provenance; do not overwrite its earlier administration state.
+            quiet: true
+
+        - name: Read current identities of previously created guests
+          community.libvirt.virt:
+            name: "{{ item.name }}"
+            command: get_xml
+          loop: "{{ infra.aiops_lifecycle_previous.created_vms | default([]) }}"
+          when: item.name in aiops_lifecycle_domains_before.list_vms
+          register: aiops_lifecycle_previous_domains
+
+        - name: Refuse replacement domains before touching prior guests
+          ansible.builtin.assert:
+            that: item.get_xml is search('<uuid>' ~ (item.item.uuid | regex_escape) ~ '</uuid>')
+            fail_msg: A prior deployment guest was replaced; reconcile its new identity before deployment.
+            quiet: true
+          loop: "{{ aiops_lifecycle_previous_domains.results }}"
+          when: not item.skipped | default(false)
+
+        - name: Read only the selected deployment network before provisioning
+          community.libvirt.virt_net:
+            name: "{{ infra.aiops_infra_network }}"
+            command: get_xml
+          register: aiops_lifecycle_network_before
+          when: infra.aiops_lifecycle_full
+
+        - name: Refuse overwriting a preexisting DHCP identity for a new guest
+          ansible.builtin.assert:
+            that: >-
+              not (aiops_lifecycle_network_before.get_xml | lower is
+                   search("mac=['\"]" ~ (item.mac | lower | regex_escape) ~ "['\"]"))
+            fail_msg: A new guest's MAC already has a DHCP reservation; reconcile its prior owner before provisioning.
+            quiet: true
+          loop: "{{ (infra.aiops_infra_rhel_vms | rejectattr('name', 'equalto', infra.aiops_tra_vm_name) | list) + [infra.zabbix_appliance_vm] }}"
+          when:
+            - infra.aiops_lifecycle_full
+            - item.name not in aiops_lifecycle_domains_before.list_vms
+
+        - name: Capture only the selected deployment file baselines
+          ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
+          vars:
+            aiops_lifecycle_capture_phase: before
+            aiops_lifecycle_target_host: hypervisor
+          loop: "{{ infra.aiops_lifecycle_file_targets }}"
+          loop_control:
+            loop_var: aiops_lifecycle_target
+
+        - name: Record which exact certificate identities already exist
+          ansible.builtin.stat:
+            path: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
+            follow: false
+          loop: "{{ [infra.aiops_website_hostname] + infra.aiops_proxies | map(attribute='fqdn') | list }}"
+          register: aiops_lifecycle_certificates_before
+          when: infra.aiops_lifecycle_full
+
+        - name: Require an absent certificate name to have no earlier lineage
+          ansible.builtin.include_tasks: tasks/lifecycle-certificate-before.yml
+          loop: "{{ aiops_lifecycle_certificates_before.results | default([]) }}"
+          loop_control:
+            loop_var: aiops_lifecycle_certificate
+          when:
+            - infra.aiops_lifecycle_full
+            - not aiops_lifecycle_certificate.stat.exists
+
 - name: Create the RHEL VMs on the hypervisor
   hosts: hypervisor
   gather_facts: false
@@ -172,6 +286,15 @@
         rhel_vm_domain: "{{ infra.aiops_net.domain }}"
         rhel_vm_dir: "{{ infra.aiops_infra_vm_dir }}"
         rhel_vm_network: "{{ infra.aiops_infra_network }}"
+
+    - name: Capture only guests actually created by this RHEL role invocation
+      ansible.builtin.include_tasks: tasks/lifecycle-capture-vm.yml
+      vars:
+        aiops_lifecycle_vm: "{{ item | combine({'os': 'rhel'}) }}"
+        aiops_lifecycle_created_by_this_run: true
+      loop: "{{ infra.aiops_infra_rhel_vms | selectattr('name', 'in', rhel_vm_created | default([])) | list }}"
+      when: infra.usecase_infra_receipt_file is defined
+      no_log: true
 
 # Not RHEL: the vendor appliance has its own playbook. Between creation and
 # setup, so the new RHEL VMs boot meanwhile.
@@ -215,6 +338,21 @@
       ansible.builtin.command: update-ca-trust extract
       changed_when: true
   tasks:
+    - name: Capture only the selected TRA file baselines
+      ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
+      vars:
+        aiops_lifecycle_capture_phase: before
+        aiops_lifecycle_target_host: tra
+      loop:
+        - {path: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt, kind: file}
+        - path: /etc/hosts
+          kind: line
+          pattern: '\s{{ aap_fqdn | regex_escape }}$'
+      loop_control:
+        loop_var: aiops_lifecycle_target
+      when: infra.usecase_infra_receipt_file is defined
+      no_log: true
+
     # Path also in templates/claude-user-settings.json.j2 (NODE_EXTRA_CA_CERTS).
     - name: Trust the AutoDeploy CA
       ansible.builtin.copy:
@@ -233,6 +371,21 @@
         path: /etc/hosts
         regexp: '\s{{ aap_fqdn | regex_escape }}$'
         line: "{{ ansible_facts.getent_hosts | list | first }} {{ aap_fqdn }}"
+
+    - name: Capture only the actual selected TRA preparation outcome
+      ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
+      vars:
+        aiops_lifecycle_capture_phase: applied
+        aiops_lifecycle_target_host: tra
+      loop:
+        - {path: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt, kind: file}
+        - path: /etc/hosts
+          kind: line
+          pattern: '\s{{ aap_fqdn | regex_escape }}$'
+      loop_control:
+        loop_var: aiops_lifecycle_target
+      when: infra.usecase_infra_receipt_file is defined
+      no_log: true
 
 # Lean AutoDeploy pattern (11-dns-record-publish.yml): GoDaddy v3 API with
 # ansible.builtin.uri (no maintained collection has a GoDaddy module), write
@@ -256,6 +409,11 @@
       register: dns_existing
       no_log: true
 
+    - name: Persist original selected DNS identities before changing them
+      ansible.builtin.include_tasks: tasks/lifecycle-dns-before.yml
+      when: usecase_infra_receipt_file is defined
+      no_log: true
+
     - name: Create or update the A records that differ
       ansible.builtin.uri:
         url: "{{ dns_api }}{{ '/' ~ (found[0].recordId | urlencode) if found | length > 0 else '' }}"
@@ -277,6 +435,11 @@
         found | map(attribute='data') | list != [aiops_public_ipv4]
         or found | map(attribute='ttl') | map('int') | list != [aiops_dns_ttl | int]
       changed_when: true
+      no_log: true
+
+    - name: Persist the actual selected DNS publication outcome
+      ansible.builtin.include_tasks: tasks/lifecycle-dns-applied.yml
+      when: usecase_infra_receipt_file is defined
       no_log: true
 
     # certbot and the checks need the public answer, not only the provider's.
@@ -376,6 +539,28 @@
         name: nginx
         state: reloaded
 
+    - name: Capture only the selected applied hypervisor file state
+      ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
+      vars:
+        aiops_lifecycle_capture_phase: applied
+        aiops_lifecycle_target_host: hypervisor
+      loop: "{{ infra.aiops_lifecycle_file_targets | default([]) }}"
+      loop_control:
+        loop_var: aiops_lifecycle_target
+      when: infra.usecase_infra_receipt_file is defined
+      no_log: true
+      tags: [always]
+
+    - name: Capture exact fingerprints only for newly issued certificates
+      ansible.builtin.include_tasks: tasks/lifecycle-capture-certificate.yml
+      loop: "{{ aiops_lifecycle_certificates_before.results | default([]) }}"
+      loop_control:
+        loop_var: aiops_lifecycle_certificate
+      when:
+        - infra.usecase_infra_receipt_file is defined
+        - not aiops_lifecycle_certificate.stat.exists
+      no_log: true
+
 - name: Check the public names and clean up
   hosts: localhost
   connection: local
@@ -391,7 +576,15 @@
       loop: "{{ [aiops_website_hostname] + aiops_proxies | map(attribute='fqdn') | list }}"
 
     - name: Remove the SSH private key file
-      tags: [aiops_frontend_auth, aiops_tra_prepare]
       ansible.builtin.file:
         path: "{{ aiops_infra_ssh_key.path }}"
         state: absent
+      tags: [always]
+
+    - name: Publish complete deployment effects only after normal verification
+      ansible.builtin.include_tasks: tasks/lifecycle-write-receipt.yml
+      vars:
+        aiops_lifecycle_complete: true
+      when: usecase_infra_receipt_file is defined
+      no_log: true
+      tags: [always]

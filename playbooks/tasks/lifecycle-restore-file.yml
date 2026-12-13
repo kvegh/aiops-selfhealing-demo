@@ -1,0 +1,112 @@
+---
+- name: Re-read this exact field immediately before checking or changing it
+  ansible.builtin.include_tasks: lifecycle-capture-file.yml
+  vars:
+    aiops_lifecycle_capture_phase: probe
+    aiops_lifecycle_target_host: "{{ aiops_lifecycle_effect.target }}"
+    aiops_lifecycle_target:
+      path: "{{ aiops_lifecycle_effect.identity }}"
+      kind: "{{ aiops_lifecycle_effect.kind }}"
+      pattern: "{{ aiops_lifecycle_effect.pattern | default('') }}"
+
+- name: Preserve later changes and allow an exact already-restored repeat
+  ansible.builtin.assert:
+    that: current == applied or current == before or retained_parent
+    fail_msg: A recorded deployment field has later edits or changed identity; preserve it and reconcile before reversal.
+    quiet: true
+  vars:
+    current: "{{ aiops_lifecycle_current_path.lines if aiops_lifecycle_effect.kind == 'line' else aiops_lifecycle_current_path }}"
+    applied: "{{ aiops_lifecycle_effect.applied.lines if aiops_lifecycle_effect.kind == 'line' else aiops_lifecycle_effect.applied }}"
+    before: "{{ aiops_lifecycle_effect.before.lines if aiops_lifecycle_effect.kind == 'line' else aiops_lifecycle_effect.before }}"
+    retained_parent: >-
+      {{ aiops_lifecycle_effect.kind in ['directory', 'retained_directory']
+         and not aiops_lifecycle_effect.before.exists and aiops_lifecycle_current_path.exists
+         and aiops_lifecycle_current_path == aiops_lifecycle_effect.applied }}
+
+- name: Restore only the prior selected file bytes and metadata
+  ansible.builtin.copy:
+    content: "{{ aiops_lifecycle_effect.before.content | b64decode }}"
+    dest: "{{ aiops_lifecycle_effect.identity }}"
+    mode: "{{ aiops_lifecycle_effect.before.mode }}"
+    owner: "{{ aiops_lifecycle_effect.before.uid | string }}"
+    group: "{{ aiops_lifecycle_effect.before.gid | string }}"
+    decrypt: false
+  diff: false
+  when:
+    - aiops_lifecycle_restore | bool
+    - aiops_lifecycle_effect.kind == 'file'
+    - aiops_lifecycle_effect.before.exists
+
+- name: Remove only an unchanged deployment-created ordinary file
+  ansible.builtin.file:
+    path: "{{ aiops_lifecycle_effect.identity }}"
+    state: absent
+  when:
+    - aiops_lifecycle_restore | bool
+    - aiops_lifecycle_effect.kind == 'file'
+    - not aiops_lifecycle_effect.before.exists
+
+- name: Restore only the selected hosts-file entry
+  ansible.builtin.lineinfile:
+    path: "{{ aiops_lifecycle_effect.identity }}"
+    regexp: "{{ aiops_lifecycle_effect.pattern }}"
+    line: "{{ aiops_lifecycle_effect.before.lines | first | default(omit) }}"
+    state: "{{ 'present' if aiops_lifecycle_effect.before.lines | length > 0 else 'absent' }}"
+  when:
+    - aiops_lifecycle_restore | bool
+    - aiops_lifecycle_effect.kind == 'line'
+
+- name: Restore metadata only where this deployment changed an existing path
+  ansible.builtin.file:
+    path: "{{ aiops_lifecycle_effect.identity }}"
+    mode: "{{ aiops_lifecycle_effect.before.mode }}"
+    owner: "{{ aiops_lifecycle_effect.before.uid | string }}"
+    group: "{{ aiops_lifecycle_effect.before.gid | string }}"
+    seuser: "{{ context[0] if context | length >= 4 else omit }}"
+    serole: "{{ context[1] if context | length >= 4 else omit }}"
+    setype: "{{ context[2] if context | length >= 4 else omit }}"
+    selevel: "{{ context[3:] | join(':') if context | length >= 4 else omit }}"
+  vars:
+    context: "{{ aiops_lifecycle_effect.before.context | split(':') }}"
+  when:
+    - aiops_lifecycle_restore | bool
+    - aiops_lifecycle_effect.before.exists
+    - aiops_lifecycle_effect.kind in ['file', 'directory', 'retained_directory']
+
+- name: Inspect only immediate contents before removing an owned empty directory
+  ansible.builtin.find:
+    paths: "{{ aiops_lifecycle_effect.identity }}"
+    recurse: false
+    hidden: true
+    file_type: any
+  register: aiops_lifecycle_children
+  when:
+    - aiops_lifecycle_effect.kind == 'directory'
+    - not aiops_lifecycle_effect.before.exists
+    - aiops_lifecycle_current_path.exists
+
+# file state=absent recurses. rmdir preserves runtime-created children even if
+# they arrive after the check. Justification: ../../README.md#deployment-only-infrastructure-reversal.
+- name: Remove only a deployment-created directory that is still empty
+  ansible.builtin.command:
+    argv: [rmdir, '--', "{{ aiops_lifecycle_effect.identity }}"]
+  when:
+    - aiops_lifecycle_restore | bool
+    - aiops_lifecycle_effect.kind == 'directory'
+    - not aiops_lifecycle_effect.before.exists
+    - aiops_lifecycle_current_path.exists
+    - aiops_lifecycle_children.matched == 0
+  changed_when: true
+
+- name: Verify the selected reversed field or explicitly retained parent
+  ansible.builtin.assert:
+    that: >-
+      (aiops_lifecycle_current_path.lines == aiops_lifecycle_effect.before.lines
+       if aiops_lifecycle_effect.kind == 'line' else
+       (aiops_lifecycle_current_path == aiops_lifecycle_effect.before
+        or (not aiops_lifecycle_effect.before.exists and aiops_lifecycle_current_path.exists
+            and (aiops_lifecycle_effect.kind == 'retained_directory'
+                 or (aiops_lifecycle_effect.kind == 'directory' and aiops_lifecycle_children.matched > 0)))))
+    fail_msg: The selected field has not reached its prior state or justified retained-parent state.
+    quiet: true
+  when: aiops_lifecycle_verify | bool

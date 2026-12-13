@@ -1,5 +1,158 @@
 # Design decisions history
 
+## Prepare lifecycle source 2.8.0 for delivery — 2026-12-13 CET
+
+The approved feature keeps authoritative VERSION at 2.8.0 for the combined
+owning receipt/reversal and provider-reference delivery. The README distinguishes
+prepared source from deployed acceptance and supplies the existing repeatable
+fixture command, generic VM/registry ownership and helper capability gaps.
+Historical versions and verification records remain unchanged.
+
+Deployment-created VMs are volatile whole retirement units, including later
+workload data and snapshots. Preexisting guests, separate runtime-created VMs,
+the ordinary runtime TRA and shared base/backing images remain protected.
+Current AutoDeploy intentionally holds removal before quiesce when retained VM
+references coexist with external effects/hooks; this first draft supplies no
+automatic sharing-aware external cleanup or new external-resource registry.
+
+The final scoped native/model evidence is recorded below. Initial broad suite
+and lint checks are identified separately from later targeted provider/domain
+checks; live functional acceptance, recreation and formal review remain
+unperformed. The initial nginx baseline guard has no runtime fixture. The
+coordinating owner will record the implementation commit ID and verified
+publication after delivery; no ID or publication evidence is fabricated here.
+No live resource, credential source or agent rule was changed by preparation.
+
+## Shared VM reference identities — 2026-12-13 CET
+
+Approved compatibility correction before code: require a full canonical,
+nonzero domain UUID at native capture, matching the global model. Missing,
+malformed or nil identity must stop before publishing a usable receipt.
+
+Final native guard/model composition passed three methods in 37.637 seconds.
+The actual shared VM model accepted three valid created/owned/unowned outputs
+and rejected three contradictory provider/domain/name proofs. Nil and malformed
+domain IDs failed before publishing a usable receipt. Results recorded
+2026-12-13 12:53 CET; no live deployment/removal or formal review ran.
+
+Integration correction approved before code: reference creation flags represent
+provenance, not whether creation happened in this invocation. An owned rerun
+keeps true only with exact prior provider/domain/name creation proof; genuinely
+unowned reuse remains false. This aligns cumulative creation proofs with the
+shared registry model without creating new ownership.
+
+The correction defaults missing creation indicators to false. Only the actual
+successful RHEL/appliance creation branches explicitly assert new creation;
+exact prior proof supplies owned-rerun provenance. Three affected native methods
+passed in 43.268 seconds, including absent flags, genuinely unowned reuse and
+provider/domain/name mismatches. The initial proposed patch retained an unsafe
+true default and automatic approval review rejected it before code changed;
+the accepted fail-closed correction replaces that proposal. No live action ran.
+
+Recorded before producer code changes. The user approved shared VM consumers
+across AAP instances, keyed by actual libvirt provider host UUID plus domain
+UUID. The owning producer must capture selected infrastructure references for
+both created and reused guests, independently from deletion provenance in
+`created_vms`. Do not infer identity from host aliases/IPs, copy credentials, or
+include the ordinary runtime-created TRA. Preserve original protected baselines,
+partial receipts and completion guards. Unknown preexisting appliance mutation
+remains refused. This addition changes no live authorization; implementation,
+registry integration and deployed acceptance remain pending. The coordinator
+records the eventual implementation/publication commit.
+
+Source implementation emits actual provider identity and full created/reused VM
+references, preserving previous references and partial evidence. Completion
+requires reference membership for every retained creation proof. Missing or
+different provider provenance blocks reuse; it never becomes a new creation
+claim. Native XML parses the existing virsh capabilities read because selected
+virt modules expose no host-UUID query. Provider URI remains qemu:///system,
+matching their existing default. Four affected methods passed in 19.638 seconds,
+then two final membership/completion methods passed in 6.625 seconds. The final
+two created/reused capture methods passed in 11.252 seconds after preserving
+prior metadata and DNS/external baselines in partial records. Actual NIC source
+and MAC fields are parsed natively. Both changed owning entrypoints passed
+native syntax checks; affected YAML duplicate-key parsing, Python syntax and
+whitespace checks passed. Recorded 2026-12-13 12:39 CET; exact earlier test start
+times are unavailable. No new dependency,
+credential source, live action, commit or publication was performed here.
+
+
+## Deployment-created VMs include volatile workload contents — 2026-12-13 12:15:55 CET
+
+The user explicitly selected retirement of deployment-created VMs as complete
+units: “yes, retire them altogether. Workload data is volatile.” This includes
+later in-guest application data and snapshots belonging to those VMs. It resolves
+the earlier ambiguity about preserving all later workload effects. The exact
+user-message time is unavailable; this is the decision recording time.
+
+Pre-existing/reused VMs and separate resources created later by workload jobs
+remain outside this removal scope. For example, AutoDeploy-created AAP instances
+and an AIOps runtime-created TRA remain preserved. A reused Satellite is not
+adopted as deployment-created. VM UUID/provenance checks, shared backing-image
+protection and bounded disk/snapshot artifact selection remain mandatory; this
+decision grants no blanket deletion by name or label and starts no live cleanup.
+
+Alternative considered: block retirement after later workload state/snapshots.
+The user rejected that retention requirement for these volatile owned VM units.
+Implementation and source tests must cover the selected whole-VM boundary; live
+acceptance and publication remain separately evidenced.
+
+## 2026-12-13 11:36 CET — Own deployment-only infrastructure reversals
+
+Recorded before code changes. The user approved implementing the first lifecycle
+draft with a protected record per AAP instance, explicit owning reversal
+playbooks, shared-consumer preservation and CoP where supported. The exact user
+message time is unavailable; this is the documentation record time. AutoDeploy
+owns combined orchestration and generic VM retirement; AIOps owns its deployed
+DNS, web-edge and selected guest configuration reversals. Shared-object
+versioning and EE-version consumer mappings remain later work.
+
+The source implementation will emit only actually deployment-created VM
+identities and complete before/applied evidence for external changes, retain the
+earliest applicable baseline on repeats, and preserve the runtime-created TRA,
+preexisting guests, shared ACME/base configuration and unrelated resources.
+Unknown ownership, unavailable prior values or later conflicting edits must
+stop the affected change. Do not equate current catalog membership with creation
+provenance or mark a partial receipt complete. No new framework, service,
+credential source or live operation is selected by this implementation.
+
+Root delivery owns versioning and publication. Implementation and fixture
+results, their limits and the resulting commit ID remain pending.
+
+### Owning source implementation and fixtures — 2026-12-13 12:03 CET
+
+Source now produces protected actual-effect receipts and explicit preflight,
+before-retirement, after-retirement and verification hooks. The caller pins the
+resolved source commit; the receipt records the wrapper digests. Native file,
+metadata, selected hosts-entry, DNS and named certificate guards preserve later
+changes, runtime-created siblings and shared base/cache/ACME material. Existing
+unknown appliance administration blocks before mutation. The runtime-created TRA
+is excluded from VM receipts and only actually selected preparation fields enter
+its external-effect receipt. No new catalog flag or provisioner is introduced.
+
+- Native fixture development found and fixed an empty hosts-line selection and
+  a mutually exclusive XML-module argument pair. A local old collection copy was
+  rejected as the acceptance baseline; the installed pinned 13.5.0 copy was reused
+  without installation. Exact VM XML capture and aggregate receipt fixtures passed.
+- The first broad run passed 30 of 31 methods; an unchanged website fixture failed
+  because the isolated read-only container lacked its remote temporary-directory
+  setting. Correcting only that invocation fixed the fixture. The consolidated
+  source suite then passed all 32 methods in 115.894 seconds.
+- Official Certbot deletion guidance prompted the final guard against later nginx
+  certificate consumers. Its native boundary fixture passed in 5.350 seconds.
+  All tests used owned temporary files and loopback fixtures, never live services.
+- Five source playbooks passed syntax checks before the final two nginx read guards;
+  final YAML parsing passed afterward. The prior-state nginx guard is not runtime
+  fixture-covered. Live nginx/certbot/DNS/retirement/AAP acceptance, strict lint and
+  formal review remain unperformed. Root review/versioning/publication and the
+  implementation commit reference remain pending.
+
+Elapsed implementation/fixture time from the 11:36 CET documentation checkpoint
+to this 12:03 CET record is about 27 minutes. Native fixture execution, correcting
+the proven capture/module issues and resolving the container's temporary-path and
+collection selection accounted for the main delay; active effort and waiting were
+not measured separately. No durations from overlapping checks are summed.
+
 ## Project label coverage (2.7.1) — 2026-12-13 10:38:28 CET
 
 User decision: use `aiops_selfhealing` as the canonical project label on supported
@@ -2922,3 +3075,16 @@ before removing that AAP's DNS. The cross-owner call/data contract is not
 selected or implemented; no broad file sweeper, new component or hidden
 configuration change is introduced by this release. The v39 continuation is
 independent of that deferred design work.
+
+
+### 2.8.0 owning-source release checks
+
+The updated infrastructure entrypoint passed a final core 2.20 syntax check after
+the nginx read guards. Strict offline production lint passed all 19 changed/new
+owning YAML files (20 encountered including imports) with zero findings. Existing
+host lint uses core 2.16; native source fixtures use core 2.20. No dependency was
+installed and no live nginx, DNS, certbot, guest or AAP operation was run.
+
+This minor feature release advances the public source to 2.8.0; the existing
+private 0.15.1 configuration remains compatible. Publication is verified separately
+and the implementation commit ID is recorded after the code commit is known.

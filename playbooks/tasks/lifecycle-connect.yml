@@ -1,0 +1,63 @@
+---
+- name: Require this owning hook's exact receipt and phase
+  ansible.builtin.assert:
+    that:
+      - usecase_infra_hook_phase == aiops_lifecycle_expected_phase
+      - usecase_infra_receipt.complete is sameas true
+      - usecase_infra_receipt.effects_complete is sameas true
+      - usecase_infra_receipt.instance_key == usecase_target_aap
+      - usecase_infra_receipt.project_label == 'aiops_selfhealing'
+      - usecase_infra_receipt.external_effects is sequence
+    fail_msg: Require the selected instance's complete AIOps receipt and exact hook phase.
+    quiet: true
+
+- name: Keep the protected earliest receipt available to exact-field readers
+  ansible.builtin.set_fact:
+    aiops_lifecycle_previous: "{{ usecase_infra_receipt }}"
+
+- name: Load only the selected AIOps infrastructure connection inputs
+  ansible.builtin.include_vars:
+    dir: "{{ usecase_secrets_dir }}/aap-infra"
+    extensions: [yml]
+
+- name: Load the existing shared protected connection source
+  ansible.builtin.include_vars:
+    file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_vault }}"
+    name: autodeploy_vault
+
+- name: Load the owning shared runtime inventory
+  ansible.builtin.include_vars:
+    file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_inventory.file }}"
+    name: aiops_lifecycle_shared_inventory
+
+- name: Create this hook's private connection key
+  ansible.builtin.tempfile:
+    state: file
+    path: "{{ usecase_vault_password_file | dirname }}"
+    suffix: .aiops-reversal-key
+  register: aiops_lifecycle_key
+
+- name: Stage the established automation key privately
+  ansible.builtin.copy:
+    content: "{{ autodeploy_vault.vaulted_controller_credentials_hypervisor_ssh_key_data }}"
+    dest: "{{ aiops_lifecycle_key.path }}"
+    mode: '0600'
+  diff: false
+
+- name: Add only the selected hypervisor for this hook
+  ansible.builtin.add_host:
+    name: aiops_lifecycle_hypervisor
+    ansible_host: "{{ shared.net_internal.address }}"
+    ansible_port: "{{ shared.host_ssh_internal_port }}"
+    ansible_user: "{{ shared.host_automation_user }}"
+    ansible_ssh_private_key_file: "{{ aiops_lifecycle_key.path }}"
+  vars:
+    shared: "{{ aiops_lifecycle_shared_inventory.all.vars }}"
+
+- name: Add the recorded TRA only when this deployment changed its selected fields
+  ansible.builtin.add_host:
+    name: aiops_lifecycle_tra
+    ansible_host: "{{ usecase_infra_receipt.tra_connection.ip }}"
+    ansible_user: "{{ aiops_lifecycle_shared_inventory.all.vars.host_automation_user }}"
+    ansible_ssh_private_key_file: "{{ aiops_lifecycle_key.path }}"
+  when: usecase_infra_receipt.external_effects | selectattr('target', 'defined') | selectattr('target', 'equalto', 'tra') | list | length > 0

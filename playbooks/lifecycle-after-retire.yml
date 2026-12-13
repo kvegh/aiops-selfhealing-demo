@@ -1,0 +1,5 @@
+---
+- name: Restore only the recorded AIOps edge and DNS configuration
+  ansible.builtin.import_playbook: lifecycle-reverse.yml
+  vars:
+    aiops_lifecycle_expected_phase: after_retire

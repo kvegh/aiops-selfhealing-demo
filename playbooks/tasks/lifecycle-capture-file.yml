@@ -1,0 +1,84 @@
+---
+# Only selected fields are retained; whole /etc/hosts content is never stored.
+- name: Inspect the exact selected deployment path
+  ansible.builtin.stat:
+    path: "{{ aiops_lifecycle_target.path }}"
+    follow: false
+    checksum_algorithm: sha256
+  register: aiops_lifecycle_path_stat
+
+- name: Require an ordinary file or directory of the declared kind
+  ansible.builtin.assert:
+    that:
+      - not aiops_lifecycle_path_stat.stat.exists or not aiops_lifecycle_path_stat.stat.islnk
+      - >-
+        not aiops_lifecycle_path_stat.stat.exists or
+        (aiops_lifecycle_path_stat.stat.isdir if aiops_lifecycle_target.kind in ['directory', 'retained_directory']
+         else aiops_lifecycle_path_stat.stat.isreg)
+    fail_msg: A lifecycle target changed type or became a link; reconcile it before deployment or reversal.
+    quiet: true
+
+- name: Read only a selected ordinary file privately
+  ansible.builtin.slurp:
+    src: "{{ aiops_lifecycle_target.path }}"
+  register: aiops_lifecycle_file_bytes
+  when:
+    - aiops_lifecycle_path_stat.stat.exists
+    - aiops_lifecycle_target.kind in ['file', 'line']
+
+# Native stat has no SELinux-context return field. Coreutils reads the one
+# selected path; no helper or host-wide security export is used.
+# Justification: ../../README.md#deployment-only-infrastructure-reversal.
+- name: Read only the selected path's SELinux context
+  ansible.builtin.command:
+    argv: [stat, '--printf=%C', '--', "{{ aiops_lifecycle_target.path }}"]
+  register: aiops_lifecycle_context
+  changed_when: false
+  when: aiops_lifecycle_path_stat.stat.exists
+
+- name: Retain the selected path's current protected fields
+  ansible.builtin.set_fact:
+    aiops_lifecycle_current_path: >-
+      {{ {'exists': aiops_lifecycle_path_stat.stat.exists} | combine(
+          {'mode': aiops_lifecycle_path_stat.stat.mode,
+           'uid': aiops_lifecycle_path_stat.stat.uid, 'gid': aiops_lifecycle_path_stat.stat.gid,
+           'context': aiops_lifecycle_context.stdout}
+          if aiops_lifecycle_path_stat.stat.exists else {}) | combine(
+          {'content': aiops_lifecycle_file_bytes.content}
+          if aiops_lifecycle_path_stat.stat.exists and aiops_lifecycle_target.kind == 'file' else {}) | combine(
+          {'lines': (aiops_lifecycle_file_bytes.content | b64decode).splitlines()
+             | select('search', aiops_lifecycle_target.pattern) | list}
+          if aiops_lifecycle_path_stat.stat.exists and aiops_lifecycle_target.kind == 'line' else {}) }}
+
+- name: Require a single selected hosts-file entry
+  ansible.builtin.assert:
+    that: aiops_lifecycle_current_path.lines | default([]) | length <= 1
+    fail_msg: The selected hosts-file identity is ambiguous.
+    quiet: true
+  when: aiops_lifecycle_target.kind == 'line'
+
+- name: Keep the earliest baseline and the actual latest applied fields
+  ansible.builtin.set_fact:
+    aiops_lifecycle_file_effects: >-
+      {{ aiops_lifecycle_file_effects | default({}) | combine({aiops_lifecycle_target.path:
+          {'kind': aiops_lifecycle_target.kind, 'target': aiops_lifecycle_target_host,
+           'identity': aiops_lifecycle_target.path,
+           'pattern': aiops_lifecycle_target.pattern | default(''),
+           'before': previous.before | default(aiops_lifecycle_current_path),
+           'applied': aiops_lifecycle_current_path if aiops_lifecycle_capture_phase == 'applied'
+                      else previous.applied | default({})}}) }}
+  vars:
+    previous: >-
+      {{ (aiops_lifecycle_file_effects | default({})).get(aiops_lifecycle_target.path,
+          (hostvars['localhost'].aiops_lifecycle_previous.external_effects | default([])
+           | selectattr('target', 'defined') | selectattr('target', 'equalto', aiops_lifecycle_target_host)
+           | selectattr('identity', 'equalto', aiops_lifecycle_target.path) | first | default({}))) }}
+
+- name: Preserve later changes before repeating a managed deployment
+  ansible.builtin.assert:
+    that: >-
+      aiops_lifecycle_file_effects[aiops_lifecycle_target.path].applied | length == 0
+      or aiops_lifecycle_current_path == aiops_lifecycle_file_effects[aiops_lifecycle_target.path].applied
+    fail_msg: A selected deployment path changed since the previous apply; reconcile the later change before deployment.
+    quiet: true
+  when: aiops_lifecycle_capture_phase == 'before'

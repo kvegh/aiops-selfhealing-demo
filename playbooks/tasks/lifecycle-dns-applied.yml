@@ -1,0 +1,33 @@
+---
+- name: Read the actual selected DNS state after publication
+  ansible.builtin.uri:
+    url: "{{ dns_api }}?type=A&name={{ item.identity | urlencode }}"
+    headers:
+      Authorization: "Bearer {{ dns_token }}"
+    timeout: 30
+    follow_redirects: none
+    validate_certs: true
+  loop: "{{ aiops_lifecycle_dns_effects }}"
+  register: aiops_lifecycle_dns_applied
+
+- name: Require one actual record identity for reversible DNS publication
+  ansible.builtin.assert:
+    that:
+      - item.json['items'] | length == 1
+      - item.json['items'][0].recordId is defined
+    fail_msg: DNS publication did not establish one exact reversible identity.
+    quiet: true
+  loop: "{{ aiops_lifecycle_dns_applied.results }}"
+
+- name: Retain the actual DNS record IDs and applied values
+  ansible.builtin.set_fact:
+    aiops_lifecycle_dns_effects: >-
+      {{ aiops_lifecycle_dns_effects | rejectattr('identity', 'equalto', item.item.identity) | list
+         + [item.item | combine({'applied': [{'recordId': record.recordId | string,
+             'name': record.name, 'type': record.type, 'data': record.data, 'ttl': record.ttl | int}]})] }}
+  vars:
+    record: "{{ item.json['items'][0] }}"
+  loop: "{{ aiops_lifecycle_dns_applied.results }}"
+
+- name: Persist actual published DNS evidence
+  ansible.builtin.include_tasks: lifecycle-write-receipt.yml

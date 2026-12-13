@@ -1,0 +1,93 @@
+---
+- name: Collect current and earlier protected deployment effects
+  ansible.builtin.set_fact:
+    aiops_lifecycle_receipt_effects: >-
+      {{ aiops_lifecycle_previous.external_effects | default([])
+         | rejectattr('kind', 'in', ['file', 'line', 'directory', 'retained_directory', 'dns', 'certificate']) | list
+         + (hostvars['hypervisor'].aiops_lifecycle_file_effects | default({})).values() | list
+         + (hostvars.get(aiops_tra_vm_name, {}).aiops_lifecycle_file_effects | default({})).values() | list
+         + aiops_lifecycle_dns_effects | default([])
+         + hostvars['hypervisor'].aiops_lifecycle_certificate_effects | default([]) }}
+
+- name: Retain unchanged prior effects outside this selected tag scope
+  ansible.builtin.set_fact:
+    aiops_lifecycle_receipt_effects: "{{ aiops_lifecycle_receipt_effects + [item] }}"
+  loop: "{{ aiops_lifecycle_previous.external_effects | default([]) }}"
+  when: >-
+    item.identity not in (aiops_lifecycle_receipt_effects | map(attribute='identity') | list)
+
+- name: Retain earlier and newly proven created guests without runtime TRA
+  ansible.builtin.set_fact:
+    aiops_lifecycle_created_vms: >-
+      {{ aiops_lifecycle_created_vms | rejectattr('name', 'in',
+           hostvars['hypervisor'].aiops_lifecycle_new_vm_receipts | default([]) | map(attribute='name') | list) | list
+         + hostvars['hypervisor'].aiops_lifecycle_new_vm_receipts | default([]) }}
+
+- name: Retain selected VM references independently of creation ownership
+  ansible.builtin.set_fact:
+    aiops_lifecycle_referenced_vms: >-
+      {{ (aiops_lifecycle_previous.referenced_vms | default([])
+          | rejectattr('provider_uuid', 'equalto', hostvars['hypervisor'].aiops_lifecycle_provider_uuid | default('')) | list)
+         + (aiops_lifecycle_previous.referenced_vms | default([])
+            | selectattr('provider_uuid', 'equalto', hostvars['hypervisor'].aiops_lifecycle_provider_uuid | default(''))
+            | rejectattr('uuid', 'in', hostvars['hypervisor'].aiops_lifecycle_new_vm_references | default([])
+                         | map(attribute='uuid') | list) | list)
+         + hostvars['hypervisor'].aiops_lifecycle_new_vm_references | default([]) }}
+
+- name: Require exact reference membership for every retained creation proof
+  ansible.builtin.assert:
+    that:
+      - item.provider_uuid == hostvars['hypervisor'].aiops_lifecycle_provider_uuid
+      - >-
+        aiops_lifecycle_referenced_vms
+        | selectattr('provider_uuid', 'equalto', item.provider_uuid)
+        | selectattr('uuid', 'equalto', item.uuid)
+        | selectattr('name', 'equalto', item.name) | list | length == 1
+    fail_msg: A retained creation proof lacks its exact selected VM reference.
+    quiet: true
+  loop: "{{ aiops_lifecycle_created_vms }}"
+  when: aiops_lifecycle_complete | default(false)
+
+- name: Record retained shared image artifacts explicitly
+  ansible.builtin.set_fact:
+    aiops_lifecycle_receipt_effects: >-
+      {{ aiops_lifecycle_receipt_effects | rejectattr('kind', 'equalto', 'retained_shared') | list + [{
+          'kind': 'retained_shared', 'identity': aiops_infra_image_dir,
+          'shared_by': ['base'], 'reason': 'Shared appliance archive and base image cache; never retire backing images.'}] }}
+
+- name: Read the owning reversal hook digests from this checked-out source
+  ansible.builtin.stat:
+    path: "{{ playbook_dir }}/{{ item.value }}"
+    checksum_algorithm: sha256
+  loop: "{{ aiops_lifecycle_hook_paths | dict2items }}"
+  register: aiops_lifecycle_hook_stats
+  vars:
+    aiops_lifecycle_hook_paths:
+      preflight: lifecycle-preflight.yml
+      before_retire: lifecycle-before-retire.yml
+      after_retire: lifecycle-after-retire.yml
+      verify: lifecycle-verify.yml
+
+- name: Assemble the source hook identities
+  ansible.builtin.set_fact:
+    aiops_lifecycle_hooks: >-
+      {{ aiops_lifecycle_hooks | default({}) | combine({item.item.key:
+          {'playbook': 'playbooks/' ~ item.item.value, 'sha256': item.stat.checksum}}) }}
+  loop: "{{ aiops_lifecycle_hook_stats.results }}"
+
+- name: Publish only this caller's protected receipt atomically
+  ansible.builtin.copy:
+    content: >-
+      {{ {'schema_version': 1, 'complete': aiops_lifecycle_complete | default(false),
+          'effects_complete': aiops_lifecycle_complete | default(false),
+          'provider_uuid': hostvars['hypervisor'].aiops_lifecycle_provider_uuid | default(aiops_lifecycle_previous.provider_uuid | default('')),
+          'created_vms': aiops_lifecycle_created_vms,
+          'referenced_vms': aiops_lifecycle_referenced_vms,
+          'external_effects': aiops_lifecycle_receipt_effects,
+          'hooks': aiops_lifecycle_hooks,
+          'tra_connection': {'name': aiops_tra_vm_name,
+             'ip': (aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | first).ip}}
+         | to_nice_json }}
+    dest: "{{ usecase_infra_receipt_file }}"
+    mode: '0600'
+  diff: false

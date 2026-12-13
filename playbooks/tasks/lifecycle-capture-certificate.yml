@@ -1,0 +1,51 @@
+---
+- name: List only the newly issued named certificate lineage
+  ansible.builtin.find:
+    paths:
+      - "/etc/letsencrypt/live/{{ aiops_lifecycle_certificate.item }}"
+      - "/etc/letsencrypt/archive/{{ aiops_lifecycle_certificate.item }}"
+    recurse: false
+    hidden: true
+    file_type: any
+  register: aiops_lifecycle_certificate_entries
+
+- name: Require the complete newly created named certificate lineage
+  ansible.builtin.assert:
+    that: >-
+      ['/etc/letsencrypt/live/' ~ aiops_lifecycle_certificate.item ~ '/fullchain.pem',
+       '/etc/letsencrypt/live/' ~ aiops_lifecycle_certificate.item ~ '/privkey.pem',
+       '/etc/letsencrypt/live/' ~ aiops_lifecycle_certificate.item ~ '/cert.pem',
+       '/etc/letsencrypt/live/' ~ aiops_lifecycle_certificate.item ~ '/chain.pem']
+      | difference(aiops_lifecycle_certificate_entries.files | map(attribute='path') | list) | length == 0
+    fail_msg: Certificate issuance lacks a complete exact named lineage; do not claim complete reversal coverage.
+    quiet: true
+
+- name: Read only this newly issued certificate's exact material identities
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    checksum_algorithm: sha256
+  loop: >-
+    {{ aiops_lifecycle_certificate_entries.files | map(attribute='path') | list
+       + ['/etc/letsencrypt/renewal/' ~ aiops_lifecycle_certificate.item ~ '.conf'] }}
+  register: aiops_lifecycle_certificate_material
+
+- name: Require complete ordinary certificate material before claiming coverage
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg or item.stat.islnk
+      - item.stat.islnk or item.stat.checksum is match('^[a-f0-9]{64}$')
+    fail_msg: The issued certificate lacks complete identity evidence.
+    quiet: true
+  loop: "{{ aiops_lifecycle_certificate_material.results }}"
+
+- name: Retain exact fingerprints without copying certificate private keys
+  ansible.builtin.set_fact:
+    aiops_lifecycle_certificate_effects: >-
+      {{ aiops_lifecycle_certificate_effects | default([]) + [{
+          'kind': 'certificate', 'identity': aiops_lifecycle_certificate.item,
+          'before': {'exists': false},
+          'directories': ['/etc/letsencrypt/live/' ~ aiops_lifecycle_certificate.item,
+                          '/etc/letsencrypt/archive/' ~ aiops_lifecycle_certificate.item],
+          'applied': aiops_lifecycle_certificate_material.results | map(attribute='stat') | list}] }}
