@@ -19,6 +19,11 @@ companion and credentials encrypted. Active work and unanswered inputs remain
 in Beads. No application/version, target, authentication or lifecycle change
 is made, and no deployment or removal is run by this documentation update.
 
+Documentation implementation `7106159ade9e38d2fd5543114f75fb72eb7c66a5` was
+published to `main` and independently verified through fresh SSH remote read-back,
+recorded 2026-12-13 14:38:59 CET. Only the repository documentation was delivered;
+the deferred frontend capabilities and their live acceptance remain future work.
+
 ## Publish lifecycle source 2.8.0 — 2026-12-13 13:04:58 CET
 
 Implementation commit `24516b23f40b1f3cafadb44a4b550bd956122a35` contains the approved deployment-only receipt,
