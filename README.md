@@ -1,6 +1,28 @@
 # AIOps self-healing demo
 
-Version **2.7.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+## Project labels — source 2.7.1
+
+The user selected `aiops_selfhealing` as this project's AAP label on 2026-12-13.
+Use it on all owned job templates, workflow job templates, inventories and
+schedules where those objects exist. Existing active template definitions already
+use this label; the private companion now also declares it on its
+2 owned inventories. Supersede older project labels on editable objects without changing
+workload behavior, inventory values, schedule timing or enabled state. Historical
+job records and archived configuration remain historical evidence.
+
+Inventory `labels` lists are declarative metadata: the pinned certified inventory
+module does not expose that association. The coordinated AutoDeploy label-association
+step must consume those lists; a standalone CoP inventory apply alone does not
+apply them. This source update creates no missing AAP objects or schedules.
+
+Paired source versions: public **2.7.1**, private **0.15.1**.
+Actual target selections, label application and readback results are recorded
+separately in the private companion. No live label application or workload execution is claimed
+by this source preparation. See the [decision history](design_decisions_history.md)
+for the approved scope and verification limits.
+
+
+Version **2.7.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -501,7 +523,7 @@ repository, never copied.
 AIOps infrastructure and the legacy appliance reader consume shared non-secret
 settings from the AutoDeploy companion's standard YAML inventory,
 `usecases/autodeploy/inventory/hosts.yml`, under `all.vars`. Apply this source
-with the matching private AIOps 0.15.0 pointer and the AutoDeploy inventory
+with the matching private AIOps 0.15.1 pointer and the AutoDeploy inventory
 migration. The obsolete CoP inventory-name selector is removed. Secrets retain
 their existing Vault/credential inputs; AIOps's Git inventory, target binding and
 unsynchronized website inventory are unchanged.

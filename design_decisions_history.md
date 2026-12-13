@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Project label coverage (2.7.1) — 2026-12-13 10:38:28 CET
+
+User decision: use `aiops_selfhealing` as the canonical project label on supported
+AAP job templates, workflow templates, inventories and schedules, superseding old
+project labels. The active template definitions already use the selected name.
+Add the same explicit desired association to the 2 owned
+inventories; keep runtime variables, SCM behavior, resource state and workload code unchanged.
+The inventory-module capability gap is handled by the coordinated AutoDeploy
+post-apply association step, not an unsupported module argument or a new helper
+in this project. The explicit `labels` metadata is ignored by the existing CoP
+inventory role until that step consumes it. No schedule is created or enabled.
+
+Public 2.7.1 and private 0.15.1 form this metadata/documentation
+patch. Source checks and exact-label/data-preservation comparisons are recorded
+at handoff; live apply/readback is separate and is not claimed by this entry.
+The existing absent-resource markers and historical archives remain unchanged.
+The exact-label source check passed for eleven active job templates, one
+workflow and two inventories. All non-label inventory data matched the previous
+revision; the absent Destroy VMs marker remained unchanged. The private CaC
+TRA/workflow regression suite passed both tests. Whitespace validation passed.
+These are source checks, not a deployed label readback or software functional test.
+
+Label CaC implementation: `6cf57860b0132074998c37c1d1db937152be0c00`.
+
+
 ## 2026-12-12 19:42:24 CET — Keep the deferred frontend-retirement item in the owning TODO
 
 The user asked whether deferred work is documented in its repository and asked
