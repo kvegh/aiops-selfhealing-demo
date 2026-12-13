@@ -1,5 +1,12 @@
 # Design decisions history
 
+## 2026-12-13 (CET) — Keep transferred TODOs high level
+
+The user required only high-level TODO summaries. Keep each transferred item's
+goal, essential constraint and finish check; leave unrelated sections unchanged.
+This documentation-only correction preserves deferred scope, private/Vault
+boundaries and the existing version.
+
 ## 2026-12-13 (CET) — Retain deferred frontend work in the project TODO
 
 The user requested importance/necessity assessment of unfinished Beads records
