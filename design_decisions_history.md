@@ -1,5 +1,24 @@
 # Design decisions history
 
+## 2026-12-13 (CET) — Retain deferred frontend work in the project TODO
+
+The user requested importance/necessity assessment of unfinished Beads records
+and transfer of deferred work to owning project TODOs before closing the old
+records. Exact message times are unavailable. Keep frontend per-user management
+(`bead-wd-dv2`, agent estimate 8/10), named-AAP frontend-retirement integration
+(`bead-wd-r1wn`, 8/10), and optional presenter extras
+(`bead-wd-0gnz.45.15.4`, 3/10) in the existing TODO with their constraints and
+verification gaps. Existing full-file authentication and current reversal hooks
+do not establish the distinct future capabilities.
+
+The older documentation-only requirement/notification outcome (`bead-wd-1xi`)
+is supported by the published frontend-user-management requirement; it does not
+mean that per-user automation was implemented. Verify documentation publication
+before transfer closure. Keep protected identifiers/configuration in the private
+companion and credentials encrypted. Active work and unanswered inputs remain
+in Beads. No application/version, target, authentication or lifecycle change
+is made, and no deployment or removal is run by this documentation update.
+
 ## Publish lifecycle source 2.8.0 — 2026-12-13 13:04:58 CET
 
 Implementation commit `24516b23f40b1f3cafadb44a4b550bd956122a35` contains the approved deployment-only receipt,

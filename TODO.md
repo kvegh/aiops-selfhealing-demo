@@ -1,9 +1,16 @@
 # TODO
 
+Deferred work below is maintained here independently of old task databases.
+The user requested this transfer on 2026-12-13 (CET); historical Beads IDs are
+trace references. Active work and unanswered decisions stay in live tracking.
+Scores are the agent's estimates, and documenting or transferring a task does
+not implement it or authorize a deployment, retirement or credential change.
+
 - **Presenter extras (nice-to-have, user decision 2026-12-03 21:05 CET):**
   Zabbix map icons and the AAP jobs dashboard JavaScript of the 1.8.1 demo
   (`archive/` at commit `d50add1`) were dropped from the rewrite; bring them back as CaC if the
-  presentation needs them (deferred Beads task).
+  presentation needs them. Retained from `bead-wd-0gnz.45.15.4`, necessity 3/10;
+  reconcile useful parts with current CaC without reviving the retired stack.
 - **Secret rotation (separate step, user decision 2026-12-03 22:01 CET):**
   the values were moved unchanged; rotate the Event Stream login, Zabbix
   passwords, registry login, Vertex ADC, Basic auth (partly exposed in a
@@ -18,13 +25,25 @@
   Integrate AIOps frontend cleanup with retirement of an explicitly named AAP
   instance. The existing Disable job's webhook-include cleanup is not a full
   frontend decommission hook. Define ownership, exact cleanup scope and
-  preservation boundaries before implementation; see the
+  preservation boundaries before implementation. Reconcile the current owning
+  reversal hooks and RemoveUseCase lifecycle first: their existence does not
+  prove named-AAP retirement calls them. Preserve other versions, shared
+  resources and later edits; verify only on an authorized disposable target.
+  Necessity 8/10. See the
   [current playbook limits](README.md#playbooks).
 - **Frontend user management:** retain the requested CaC-backed management of
   intended web-login users without overwriting unrelated entries. The current
   protected full-file authentication apply and the accepted operator correction
   do not prove a separate per-user management capability. The exact future
-  user set and implementation remain to be confirmed in that work.
+  user set and implementation remain to be confirmed in that work. Include the
+  agreed automation and required AAP configuration in AIOps deployment through
+  AutoDeploy. Preserve unrelated users/routing, make repeats safe, keep settings
+  in the private CaC and secret inputs/hashes Vault-encrypted with secret output
+  suppressed, and verify authentication through the intended frontend. Keep the
+  operator/deployment procedure current and consult on architectural choices.
+  Retained from `bead-wd-dv2`, necessity 8/10; the earlier documentation-only
+  notification task `bead-wd-1xi` is
+  complete, while this implementation is future work.
 - **Website fail2ban ownership gap:** the 2026-11-19 decision leaves the
   package and SSH jail in base and assigns nginx jails to AIOps. Current
   AutoDeploy still documents that split; lean AIOps contains no jail setup.

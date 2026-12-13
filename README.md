@@ -739,4 +739,6 @@ Full list with reasons: [`design_decisions_history.md`](design_decisions_history
   reference for writing the Zabbix CaC, internal network only, outgoing 443
   blocked. Delete both once the Zabbix CaC is verified.
 
-Open items: [`TODO.md`](TODO.md).
+Open items: [`TODO.md`](TODO.md). Deferred frontend user management, named-AAP
+frontend retirement and presenter extras remain self-contained there after the
+user-directed Beads transfer. Transfer is not implementation or live acceptance.
