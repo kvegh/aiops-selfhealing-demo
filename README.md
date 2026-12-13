@@ -1,5 +1,9 @@
 # AIOps self-healing demo
 
+Published source **2.8.0** includes deployment-only reversal receipts and
+shared VM consumer evidence. Implementation `24516b23f40b1f3cafadb44a4b550bd956122a35` was independently verified
+on remote main. Live combined deployment/removal acceptance remains unverified.
+
 Working source **2.8.0** adds protected infrastructure receipts, owning reversal
 hooks and actual shared-VM references to the Zabbix/EDA/AAP self-healing demo.
 Implementation commit and publication are pending coordinated delivery. No live

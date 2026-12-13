@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Publish lifecycle source 2.8.0 — 2026-12-13 13:04:58 CET
+
+Implementation commit `24516b23f40b1f3cafadb44a4b550bd956122a35` contains the approved deployment-only receipt,
+provider/reference evidence and owning reversal source, tests and version/docs.
+SSH push was followed by a fresh remote main lookup matching that exact commit.
+This supersedes earlier pending publication status, without claiming live
+combined deployment/removal, broader unchanged-suite coverage or formal review
+acceptance. Current safety holds and scoped test evidence remain documented.
+
+
 ## Prepare lifecycle source 2.8.0 for delivery — 2026-12-13 CET
 
 The approved feature keeps authoritative VERSION at 2.8.0 for the combined
