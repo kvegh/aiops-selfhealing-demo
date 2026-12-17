@@ -1,5 +1,27 @@
 # Design decisions history
 
+## Source publication blocked after local commit — 2026-12-17 CET
+
+Implementation `49109f827562f391524bcda6f26a4a578800332a` contains public 2.9.0,
+its README and native source tests. The SSH push to the intended owning main
+branch did not execute: automatic approval review rejected direct default-branch
+publication because it did not recognize sufficient explicit publication
+approval for this rewrite. The primary agent was given the exact action and
+reason. This is a publication control gap, not a failed live deployment.
+No alternate actor, transport or indirect push is selected to bypass it.
+The implementation remains local pending resolution of the native control.
+
+Final focused verification passed 30 source cases (11 owning entry, four owner
+reader, nine shared VM and six runtime control) and strict offline production
+lint across 16 traversed files with no findings. The strengthened shared caller
+includes real connection-alias setup, so its existence check distinguishes saved
+Git guests from later in-memory hosts. Two updated lifecycle selection checks
+passed; four unchanged XML/provider test methods remain unverified without
+lxml, and fourteen other legacy lifecycle methods passed. Existing cryptography
+DSA deprecation notices came from the tool environment. No AAP/VM/Hub operation,
+dependency installation, formal acceptance or deployed result is claimed.
+
+
 ## Adapt current Base deployment interfaces — 2026-12-17 CET
 
 The user requested AIOps review and necessary rewrite. The source assessment
