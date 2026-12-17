@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Assess current Base integration — 2026-12-17 CET
+
+The user requested AIOps review and a rewrite where necessary. Source review at
+public `746dcc8` (2.8.0), paired with private `6800bef` (0.15.1), found four
+current Base integration gaps: absent prerequisite CaC stage, obsolete shared
+VM/template interfaces, retired owner input paths, and reliance on the former
+caller's role/file context. Both published references were verified through
+fresh SSH remote reads; the older primary checkouts were preserved. Exact review
+time is not recorded here.
+
+Agent assessment: a targeted orchestration/CaC adaptation is necessary; the
+findings do not justify rewriting the demo applications. Native Base jobs and
+the existing target-local prerequisite mechanism are the proposed reuse path.
+This is a source assessment, not formal CoP/APME review or deployed acceptance.
+No AAP/VM operations, credentials or protected profiles were read or changed.
+
+The private VM declarations retain explicit MACs and addresses, while Base
+Define derives MACs. Protected values must not be changed merely to fit the new
+interface. Input delivery and any actual mismatch require direction before the
+dependent implementation. Preserve the existing runtime TRA/application boundary,
+retirement/provenance restrictions, CloudCLI retirement conditions, native model,
+authentication and permission settings. The proposed delivery mechanism remains
+under discussion; no replacement credential source or new framework is selected.
+
 ## 2026-12-13 (CET) — Keep transferred TODOs high level
 
 The user required only high-level TODO summaries. Keep each transferred item's

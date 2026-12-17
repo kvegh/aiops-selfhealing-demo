@@ -44,6 +44,30 @@ No connection alias, credential value or source-route argument enters VM
 registry identity. Earlier references are retained across repeated/tagged runs.
 
 
+## Current Base deployment compatibility assessment
+
+A source assessment against the current lean AutoDeploy Base found a focused
+integration rewrite necessary. Application behavior is outside that rewrite:
+retain website recovery, EDA, alarm-only Claude diagnosis, existing model/login
+settings, CCNG's owning playbook and the vendor appliance delivery behavior.
+
+The private AIOps configuration currently supplies the earlier `aap-infra/`
+data tree, not the new `usecase-infra` prerequisite CaC. Its TRA caller names
+`AutoDeploy - Deploy RHEL VMs` and `Deploy UseCase AAP infra`, while the current
+Base provides `Define new VM`, `Deploy defined VMs` and `Configure RHEL OS` with
+exact named-guest inputs. Shared settings also use the earlier owner Vault and
+inventory file locations. A name-only replacement cannot repair these input
+and execution-context differences.
+
+The proposed adaptation reuses the native target-local prerequisite mechanism
+and shared Base VM jobs. It must preserve the separate application workflow and
+narrow `aiops_tra_prepare` behavior. Protected input delivery and compatibility
+of saved VM definitions need agreement before implementation. In particular,
+Base derives VM MAC addresses; this review does not authorize replacing saved
+MACs, addresses, identities or keys. Existing receipt/provenance and retirement
+holds remain in force. No new live deployment or successful current-Base
+compatibility is claimed by this assessment.
+
 ## Deployment-only infrastructure reversal
 
 The user approved explicit owning reversal playbooks and one protected lifecycle
