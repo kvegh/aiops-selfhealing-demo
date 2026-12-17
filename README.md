@@ -5,6 +5,10 @@ and a target-local prerequisite. Pair it with private **0.16.0** and Base
 **1.14.0** or later with optional saved-MAC support. Source checks are described
 below. Current-Base deployment and combined removal acceptance remain unverified.
 
+Implementation `49109f827562f391524bcda6f26a4a578800332a` is published on
+owning `main`; fresh SSH remote readback verified its containment through
+`3bcf4ad647ab23f45a59166dc17e13bad92d2ca6`. This is source delivery only.
+
 Removal treats a VM created by Deploy UseCase as one complete unit, including
 later workload data and its snapshots; the user confirmed that data is volatile.
 Pre-existing/reused VMs and separate runtime-created resources remain preserved.

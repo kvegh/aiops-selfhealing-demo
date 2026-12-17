@@ -1,5 +1,28 @@
 # Design decisions history
 
+## Source publication verified; earlier block resolved — 2026-12-17 CET
+
+This entry supersedes the publication block below. The primary agent inspected
+only the two owned commits ahead of main and resubmitted the same SSH push with
+the actual user rewrite request and standing instruction to publish each finished
+commit. Automatic approval review allowed that request. No alternate command,
+transport or approval bypass was used.
+
+Fresh SSH remote readback verified main at
+`3bcf4ad647ab23f45a59166dc17e13bad92d2ca6`, containing implementation
+`49109f827562f391524bcda6f26a4a578800332a` and its source-check documentation.
+The owning source worker independently fetched main and verified the same exact
+remote tip before this documentation update. Both earlier local commits are
+published; the earlier statement that they remain local is historical.
+
+This records source delivery only. The focused check evidence and its limits
+remain unchanged: four unchanged XML/provider test methods lack lxml, tool DSA
+deprecation notices remain, and formal full review plus current-Base AIOps live
+acceptance are unperformed. No AAP/VM/Hub operation or dependency installation
+was performed for publication. The parent review task retains its unfinished
+formal/deployed verification scope.
+
+
 ## Source publication blocked after local commit — 2026-12-17 CET
 
 Implementation `49109f827562f391524bcda6f26a4a578800332a` contains public 2.9.0,
