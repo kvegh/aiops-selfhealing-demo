@@ -17,7 +17,9 @@ published private baseline. Verification confirmed the parsed fourteen-entry
 collection manifest is identical to 2.9.2 (source 91f2a0a); local documentation
 link targets exist and whitespace validation passed. No runtime tests, new dependencies, AAP/model calls, private/NEXT writes
 or trust changes are needed. Formal/runtime/tool/security and live acceptance
-gaps remain open. Verification and implementation ID follow source publication.
+gaps remain open. Implementation `b2e47c94848e19f13df9a0b94a8bee09175a979a` was published through
+SSH and fresh remote main readback matched the exact commit. No runtime tests
+were added or repeated for the comment-only manifest correction.
 
 
 ## Link existing supporting-code reasons — 2026-12-17 CET

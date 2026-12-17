@@ -46,8 +46,9 @@ files and the webhook retain the 2.9.1 executable behavior. All 35 command/raw
 execution sites have a resolving local rationale link. No new tests or runtime
 checks were added or repeated for comments. It does not resolve any runtime/tool/trust/test gate.
 
-Public 2.9.3 updates only the collection-manifest comment and matched private
-version/staging documentation. The parsed fourteen-entry manifest is unchanged.
+Public 2.9.3 implementation `b2e47c94848e19f13df9a0b94a8bee09175a979a` updates only the
+collection-manifest comment and matched private version/staging documentation.
+Fresh SSH remote main readback verified its publication. The parsed fourteen-entry manifest is unchanged.
 The private source-order fix does not clear local missing-collection, APME,
 selected-runtime, SSH trust or full AAP functionality evidence gaps.
 
