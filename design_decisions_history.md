@@ -16,8 +16,12 @@ resolving local README rationale link; existing suitable links were retained. No
 AAP/model calls or private/NEXT changes are required. The review draft marks
 only the scoped rationale-link finding fixed; formal acceptance, SSH trust,
 EE/Hub/tool evidence, deprecations, XML dependency and live test gaps remain.
-The patch increment follows the repository version rule. Verification and the
-implementation commit are recorded with source publication evidence.
+The patch increment follows the repository version rule. Implementation
+`05bb2560f370d3af7e5e05ac28dd243e008faf6d` was published through SSH; fresh remote main
+readback matched that exact commit. All 35 command/raw links resolve, the
+fourteen changed YAML files parse identically to ccbcc56, and webhook executable
+text is unchanged with line comments removed. Whitespace validation passed.
+No runtime tests were added or repeated for comments.
 The read-only trust assessment additionally traced owner-side/Base connection
 bypass settings and the unverified Linux-MCP first-use scan. Public override
 removal alone is insufficient. Existing known-host input patterns are not

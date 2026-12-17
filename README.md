@@ -6,6 +6,10 @@ and a target-local prerequisite. Pair it with private **0.16.0** and Base
 **1.14.0** or later with optional saved-MAC support. Source checks are described
 below. Current-Base deployment and combined removal acceptance remain unverified.
 
+Rationale patch `05bb2560f370d3af7e5e05ac28dd243e008faf6d` is published on owning
+`main`, verified by fresh SSH remote readback. Parsed automation and webhook
+executable text match 2.9.1; this documentation repair is not formal acceptance.
+
 The process-result correction is implementation
 `ebc18e7b86ba66ae0e46a42ba810fcac9eaf86ac`; fresh SSH readback verified its
 publication on owning `main`. It has local boundary-test evidence only.

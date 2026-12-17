@@ -33,7 +33,9 @@ manual was substituted. Full current target-specific EE/security procedures and
 a selected CIS product/version/profile/control list remain pending. The online
 Secure PDF was reachable directly; its relevant full assessment is not claimed.
 
-Source 2.9.2 is a comment/documentation maintenance patch. It links the existing
+Source 2.9.2 implementation `05bb2560f370d3af7e5e05ac28dd243e008faf6d is a
+published comment/documentation maintenance patch, verified through fresh SSH
+remote main readback. It links the existing
 capability reasons at the webhook and command/raw execution points. YAML parsing
 and comment-stripped webhook comparison verify that all fourteen changed YAML
 files and the webhook retain the 2.9.1 executable behavior. All 35 command/raw
