@@ -18,10 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class AutoDeployInventoryTests(unittest.TestCase):
-    def run_reader(self, filename, expected, missing=False):
+    def run_reader(self, filename, expected, missing=False, wrong_owner=False):
         play = yaml.safe_load((ROOT / "playbooks" / filename).read_text())[0]
-        load = next(task for task in play["tasks"]
-                    if task.get("name") == "Load the AutoDeploy inventory file")
+        load_name = ("Require the selected AAP and its exact inventory owner"
+                     if filename == "aap-infra.yml" else "Load the AutoDeploy inventory file")
+        load = next(task for task in play["tasks"] if task.get("name") == load_name)
         name = ("Pick the shared values of the AutoDeploy inventory"
                 if filename == "aap-infra.yml" else "Add the hypervisor")
         select = next(task for task in play["tasks"] if task.get("name") == name)
@@ -42,12 +43,24 @@ class AutoDeployInventoryTests(unittest.TestCase):
             }
             source = work / "shared-inventory.yml"
             source.write_text(yaml.safe_dump({"all": {} if missing else {"vars": shared}}))
+            inventory = "localhost,"
+            if filename == "aap-infra.yml":
+                inventory_path = work / "hosts.yml"
+                inventory_path.write_text(yaml.safe_dump({"all": {
+                    "vars": {"dns_zone": "wrong-owner.invalid"},
+                    "children": {
+                        "hypervisors": {"hosts": {"selected-owner": {} if missing else shared}},
+                        "aap_vms": {"hosts": {"aap27-v91": {
+                            "vm_hypervisor": "another-owner" if wrong_owner else "selected-owner"}}},
+                    }}}))
+                inventory = str(inventory_path)
             fixture = {
                 "name": "Verify only the existing shared inventory reader",
                 "hosts": "localhost", "connection": "local", "gather_facts": False,
                 "vars": {"autodeploy_secrets_dir": str(work),
                          "aiops_infra_autodeploy_inventory": {"file": source.name},
-                         "legacy_ssh_key": {"path": "/tmp/fixture-unused-ssh-key"}},
+                         "legacy_ssh_key": {"path": "/tmp/fixture-unused-ssh-key"},
+                         "aiops_owner_name": "selected-owner", "usecase_target_aap": "aap27-v91"},
                 "tasks": [copy.deepcopy(load), copy.deepcopy(select),
                           {"name": "Require the unchanged consumer values",
                            "ansible.builtin.assert": {"that": expected}}],
@@ -55,7 +68,7 @@ class AutoDeployInventoryTests(unittest.TestCase):
             path = work / "reader.yml"
             path.write_text(yaml.safe_dump([fixture], sort_keys=False))
             result = subprocess.run(
-                ["ansible-playbook", "-i", "localhost,", str(path)],
+                ["ansible-playbook", "-i", inventory, str(path)],
                 env={**os.environ, "ANSIBLE_LOCAL_TEMP": str(work / "ansible-tmp"),
                      "ANSIBLE_NOCOLOR": "1"},
                 capture_output=True, text=True, timeout=30, check=False)
@@ -71,6 +84,11 @@ class AutoDeployInventoryTests(unittest.TestCase):
             "aiops_ca_cert == 'fixture-public-certificate'",
         ])
         self.assertEqual(code, 0, output)
+
+    def test_wrong_owner_fails_before_selecting_shared_values(self):
+        code, output = self.run_reader("aap-infra.yml", ["false"], wrong_owner=True)
+        self.assertNotEqual(code, 0, output)
+        self.assertNotIn("Pick the shared values of the AutoDeploy inventory", output)
 
     def test_legacy_reader_preserves_hypervisor_and_download_values(self):
         code, output = self.run_reader("zabbix-legacy.yml", [

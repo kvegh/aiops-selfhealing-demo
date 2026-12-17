@@ -3,12 +3,13 @@
 #
 # Run once per target AAP by the AutoDeploy use case deployer (infra node), as
 # a nested ansible-playbook inside the deployer's execution environment, with
-# localhost as the only inventory:
+# the selected owner inventory (deploy-infrastructure.yml manages this context):
 #
-#   ansible-playbook --inventory localhost, --vault-id cac@<password file> \
+#   ansible-playbook --inventory <AutoDeploy checkout>/inventory --vault-id cac@<password file> \
 #     -e usecase_target_aap=<AAP VM name, for example aap27-v34> \
 #     -e usecase_secrets_dir=<absolute path of the -secrets checkout> \
 #     -e autodeploy_secrets_dir=<absolute path of the AutoDeploy private checkout> \
+#     -e aiops_owner_name=<selected hypervisor inventory name> \
 #     playbooks/aap-infra.yml
 #
 # Configuration: aap-infra/*.yml of the -secrets checkout (plain; the VMs
@@ -19,30 +20,26 @@
 # internal network (address, DNS domain), the DNS zone and TTL, the public
 # address and the automation account with its keys; from its vault the SSH
 # key, the GoDaddy token and the Red Hat activation key. Then:
-#   1. hypervisor: testserver1 if it does not exist yet,
-#      by the shared AutoDeploy role rhel_vm (DHCP reservation, so the
-#      network's DNS answers <name>.<domain>; RHEL 9.9 image with host name
-#      and automation account; disk <name>.qcow2), then the Zabbix VM (clean
-#      vendor appliance, deploy-zabbix-appliance.yml);
-#   2. RHEL VMs created in this run (role rhel_vm, setup): Red Hat
-#      registration, root filesystem grown to the disk, full update, reboot
-#      if needed. The later AIOps - Deploy TRA job creates TRA through the
-#      generic RHEL job and explicitly selects this file's CA/MCP preparation;
+#   1. shared Base jobs: define, deploy and configure only the selected saved
+#      RHEL guests; the normal infrastructure path excludes TRA. The later
+#      runtime AIOps - Deploy TRA job requests aiops_tra_prepare, which selects
+#      only TRA for these jobs and then its existing CA/hosts preparation;
+#   2. hypervisor: Zabbix VM (clean vendor appliance,
+#      deploy-zabbix-appliance.yml) in the normal infrastructure path;
 #   3. public DNS: one A record per configured website/frontend name;
 #   4. hypervisor: website files (switched off), certificates (the Let's
 #      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
 #   5. localhost: the website answers 200, the proxied frontends 401.
 #
-# Rerunnable: a defined VM is left as it is (no reservation, setup or update
-# change), an existing certificate is kept, the website pages are not
+# Rerunnable: matching saved VM identities are reused; shared RHEL setup
+# reconciles the selected guest. An existing certificate is kept; website pages are not
 # overwritten (the lifecycle jobs own them).
 # The VMs are shut down and retired by AutoDeploy's generic job templates
 # "AutoDeploy - Shutdown VMs" / "AutoDeploy - Retire VMs" (catalog
 # vm_variables: aiops_infra_rhel_vms, zabbix_appliance_vm), not here.
 #
-# Needs in the execution environment: the role rhel_vm in ANSIBLE_ROLES_PATH
-# (the AutoDeploy deployer sets it to its checkout's playbooks/roles; set it
-# by hand for a manual run), community.libvirt (VM creation),
+# Needs in the execution environment: ansible.controller (shared Base jobs),
+# community.libvirt (vendor appliance creation),
 # redhat.rhel_system_roles (rhc), community.general (filesystem), an SSH
 # client.
 
@@ -50,12 +47,13 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  tags: [aiops_frontend_auth, aiops_tra_prepare]
+  no_log: true
+  tags: [always]
   tasks:
     - name: Require the AutoDeploy private checkout from the deployer
       ansible.builtin.assert:
         that: autodeploy_secrets_dir is defined and autodeploy_secrets_dir is directory
-        fail_msg: The deployer must pass autodeploy_secrets_dir (AutoDeploy v0.5.0 or later).
+        fail_msg: Use the owning infrastructure entrypoint with the current AutoDeploy private checkout.
 
     - name: Load the infra configuration
       ansible.builtin.include_vars:
@@ -71,17 +69,27 @@
     # values mixes with this use case's variables.
     - name: Load the AutoDeploy vault (SSH key, GoDaddy token, activation key)
       ansible.builtin.include_vars:
-        file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_vault }}"
+        file: "{{ autodeploy_secrets_dir }}/credentials/all_creds.yml"
         name: autodeploy_vault
       no_log: true
 
-    # Shared settings now live in AutoDeploy's standard YAML inventory.
-    # Native include_vars retains lazy templating: this consumer evaluates only
-    # the selected settings, not unrelated AutoDeploy job-time expressions.
-    - name: Load the AutoDeploy inventory file
-      ansible.builtin.include_vars:
-        file: "{{ autodeploy_secrets_dir }}/{{ aiops_infra_autodeploy_inventory.file }}"
-        name: autodeploy_inventory_file
+    # Use Ansible's actual per-owner inventory resolution, including group_vars
+    # and host_vars. An include_vars of an old all.vars file loses that context.
+    - name: Require the selected AAP and its exact inventory owner
+      ansible.builtin.assert:
+        that:
+          - usecase_infra_receipt_file is not defined
+          - aiops_owner_name in groups.get('hypervisors', [])
+          - usecase_target_aap in groups.get('aap_vms', [])
+          - hostvars[usecase_target_aap].vm_hypervisor == aiops_owner_name
+        quiet: true
+        fail_msg: The AAP must belong to the selected owner; receipt-aware deployment requires separate reconciliation.
+
+    # Later add_host tasks create connection aliases, not saved VM entries.
+    # Snapshot names before those tasks so aliases cannot suppress Define.
+    - name: Remember the saved inventory before adding connection aliases
+      ansible.builtin.set_fact:
+        aiops_saved_inventory_hosts: "{{ groups.get('all', []) | list }}"
 
     - name: Pick the shared values of the AutoDeploy inventory
       ansible.builtin.set_fact:
@@ -96,7 +104,7 @@
         aiops_ca_cert: "{{ shared.autodeploy_ca_cert }}"
       vars:
         shared: >-
-          {{ autodeploy_inventory_file.all.vars }}
+          {{ hostvars[aiops_owner_name] }}
 
     # The private configuration selects versioned names and stable frontend aliases.
     - name: Name the website and the proxied frontends
@@ -112,17 +120,16 @@
       loop_control:
         label: "{{ item.record }}"
 
-    # SSH needs the private key as a file; it lives only in this run's
-    # temporary directory and the last play removes it.
-    - name: Create a temporary file for the SSH private key
-      ansible.builtin.tempfile:
-        state: file
-        suffix: .key
-      register: aiops_infra_ssh_key
+    # Keep the key inside the job-owned checkout so the outer always block
+    # removes it even when a later imported play or remote task fails.
+    - name: Keep the SSH key inside the private invocation directory
+      ansible.builtin.set_fact:
+        aiops_infra_ssh_key:
+          path: "{{ usecase_secrets_dir }}/infra-ssh-key"
 
     - name: Write the SSH private key
       ansible.builtin.copy:
-        content: "{{ autodeploy_vault.vaulted_controller_credentials_hypervisor_ssh_key_data }}"
+        content: "{{ autodeploy_vault.vaulted_linux_login }}"
         dest: "{{ aiops_infra_ssh_key.path }}"
         mode: "0600"
       no_log: true
@@ -267,56 +274,41 @@
             - infra.aiops_lifecycle_full
             - not aiops_lifecycle_certificate.stat.exists
 
-- name: Create the RHEL VMs on the hypervisor
-  hosts: hypervisor
+- name: Deploy the selected RHEL guests through shared Base jobs
+  hosts: localhost
+  connection: local
   gather_facts: false
-  become: true
+  no_log: true
+  tags: [always]
   vars:
-    infra: "{{ hostvars['localhost'] }}"
+    aiops_base_login:
+      host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+      aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      verify_ssl: true
+    # Runtime Deploy TRA alone requests the narrow preparation path. Ordinary
+    # infrastructure excludes TRA; frontend authentication never provisions.
+    aiops_shared_vms: >-
+      {{ (aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list)
+         if 'aiops_tra_prepare' in ansible_run_tags else
+         (aiops_infra_rhel_vms | rejectattr('name', 'equalto', aiops_tra_vm_name) | list) }}
   tasks:
-    - name: Create the RHEL VMs that do not exist yet
-      ansible.builtin.include_role:
-        name: rhel_vm
-      vars:
-        # TRA creation is owned by AIOps - Deploy TRA through the generic job.
-        # Keep its CaC entry: the unchanged frontend calculation also uses it.
-        rhel_vm_list: "{{ infra.aiops_infra_rhel_vms | rejectattr('name', 'equalto', infra.aiops_tra_vm_name) | list }}"
-        rhel_vm_user: "{{ infra.aiops_user }}"
-        rhel_vm_user_keys: "{{ infra.aiops_user_keys }}"
-        rhel_vm_domain: "{{ infra.aiops_net.domain }}"
-        rhel_vm_dir: "{{ infra.aiops_infra_vm_dir }}"
-        rhel_vm_network: "{{ infra.aiops_infra_network }}"
+    - name: Provision only the guests selected by this deployment path
+      when: ansible_run_tags | list in [['all'], ['aiops_tra_prepare']]
+      block:
+        - name: Check the shared Base jobs before any guest registration
+          ansible.builtin.import_tasks: tasks/shared-base-jobs.yml
 
-    - name: Capture only guests actually created by this RHEL role invocation
-      ansible.builtin.include_tasks: tasks/lifecycle-capture-vm.yml
-      vars:
-        aiops_lifecycle_vm: "{{ item | combine({'os': 'rhel'}) }}"
-        aiops_lifecycle_created_by_this_run: true
-      loop: "{{ infra.aiops_infra_rhel_vms | selectattr('name', 'in', rhel_vm_created | default([])) | list }}"
-      when: infra.usecase_infra_receipt_file is defined
-      no_log: true
+        - name: Use the same shared jobs for each exact saved guest
+          ansible.builtin.include_tasks: tasks/shared-rhel-guest.yml
+          loop: "{{ aiops_shared_vms }}"
+          loop_control:
+            loop_var: aiops_shared_vm
+            label: "{{ aiops_shared_vm.name }}"
 
-# Not RHEL: the vendor appliance has its own playbook. Between creation and
-# setup, so the new RHEL VMs boot meanwhile.
+# The vendor appliance keeps its existing owning delivery and bootstrap.
+# Runtime TRA preparation does not select these untagged plays.
 - name: Create the Zabbix appliance VM
   ansible.builtin.import_playbook: deploy-zabbix-appliance.yml
-
-# Only VMs created in this run: Red Hat registration (dnf content for the TRA
-# tools and the Zabbix agent; AutoDeploy - Retire VMs unregisters again), root growth,
-# full update, reboot if needed.
-- name: Set up the new RHEL VMs
-  hosts: rhel_vm_created
-  gather_facts: false
-  become: true
-  tasks:
-    - name: Register, grow and update the new RHEL VMs
-      ansible.builtin.include_role:
-        name: rhel_vm
-        tasks_from: setup
-      vars:
-        rhel_vm_rhsm_org: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_org_id }}"
-        rhel_vm_rhsm_activation_key: "{{ hostvars['localhost'].autodeploy_vault.vaulted_controller_credentials_red_hat_subscription_activation_key }}"
-        rhel_vm_wait_timeout: "{{ hostvars['localhost'].aiops_infra_wait_timeout }}"
 
 # The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
 # publishes 443), with a certificate of the AutoDeploy CA for the AAP's public

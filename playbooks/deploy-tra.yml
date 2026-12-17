@@ -1,6 +1,6 @@
 ---
 # AIOps owns this orchestration and its saved guest configuration.
-# AutoDeploy resolves the one selected VM from AIOps CaC; no VM definition,
+# The target-local prerequisite resolves the saved TRA from AIOps CaC; no
 # SSH key or decrypted configuration crosses a persisted job-launch boundary.
 - name: Deploy the AIOps TRA and its existing configuration
   hosts: localhost
@@ -30,46 +30,49 @@
         quiet: true
         fail_msg: Supply the configured exact TRA name, target AAP and the existing AIOps AAP API credential.
 
-    - name: Launch generic provisioning for only the configured TRA
+    - name: Read the target-local prerequisite before starting runtime work
+      ansible.builtin.set_fact:
+        tra_prerequisite: >-
+          {{ query('ansible.controller.controller_api', 'job_templates',
+                   query_params={'organization__name': 'Default', 'name': 'Deploy External Prerequirements: aiops_selfhealing'},
+                   expect_one=true, host=lookup('ansible.builtin.env', 'CONTROLLER_HOST'),
+                   aap_token=lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN'), verify_ssl=true) | first }}
+
+    - name: Require this target and admission of the narrow runtime preparation
+      ansible.builtin.assert:
+        that:
+          - (tra_prerequisite.extra_vars | from_yaml).usecase_target_aap == usecase_target_aap
+          - tra_prerequisite.ask_tags_on_launch is true and tra_prerequisite.survey_enabled is true
+          - tra_prerequisite.job_tags == '' and tra_prerequisite.skip_tags == ''
+          - >-
+            'deployment_version' in (query('ansible.controller.controller_api',
+            'job_templates/' ~ tra_prerequisite.id ~ '/survey_spec',
+            host=lookup('ansible.builtin.env', 'CONTROLLER_HOST'),
+            aap_token=lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN'), verify_ssl=true)
+            | first).spec | map(attribute='variable') | list
+        quiet: true
+        fail_msg: Require the matching target-local prerequisite with tag and version inputs before starting TRA.
+
+    # The owning prerequisite reloads current protected inputs and uses only
+    # the saved TRA on this narrow path. Full usecase deployment excludes TRA.
+    - name: Launch only the runtime TRA provisioning and CA preparation
       ansible.controller.job_launch:
-        job_template: AutoDeploy - Deploy RHEL VMs
+        job_template: 'Deploy External Prerequirements: aiops_selfhealing'
         organization: Default
+        tags: aiops_tra_prepare
         extra_vars:
-          usecase_name: AIOps self-healing
-          usecase_vm_names: "{{ aiops_tra_vm_name }}"
-      register: tra_vm_job
-
-    - name: Report the provisioning job for follow-up if execution is interrupted
-      ansible.builtin.debug:
-        msg: "Job {{ tra_vm_job.id }} — AutoDeploy - Deploy RHEL VMs"
-      no_log: false
-
-    - name: Require successful generic TRA provisioning
-      ansible.controller.job_wait:
-        job_id: "{{ tra_vm_job.id }}"
-        timeout: 1800
-      register: tra_vm_result
-      failed_when: tra_vm_result.status | default('') != 'successful'
-
-    - name: Launch only the existing TRA CA and hostname preparation
-      ansible.controller.job_launch:
-        job_template: Deploy UseCase AAP infra
-        organization: Default
-        extra_vars:
-          usecase_name: AIOps self-healing
-          usecase_target_aap: "{{ usecase_target_aap }}"
-          usecase_infra_tags: aiops_tra_prepare
+          deployment_version: "{{ usecase_target_aap.split('-') | last }}"
       register: tra_prepare_job
 
     - name: Report the preparation job for follow-up if execution is interrupted
       ansible.builtin.debug:
-        msg: "Job {{ tra_prepare_job.id }} — Deploy UseCase AAP infra"
+        msg: "Job {{ tra_prepare_job.id }} — Deploy External Prerequirements: aiops_selfhealing"
       no_log: false
 
-    - name: Require successful TRA CA and hostname preparation
+    - name: Require successful TRA provisioning and CA preparation
       ansible.controller.job_wait:
         job_id: "{{ tra_prepare_job.id }}"
-        timeout: 1800
+        timeout: 7200
       register: tra_prepare_result
       failed_when: tra_prepare_result.status | default('') != 'successful'
 

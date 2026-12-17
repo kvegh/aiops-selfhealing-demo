@@ -1,5 +1,54 @@
 # Design decisions history
 
+## Adapt current Base deployment interfaces — 2026-12-17 CET
+
+The user requested AIOps review and necessary rewrite. The source assessment
+published as `61c2647` identified four concrete integration gaps. The approved
+focused adaptation reuses the native target-local prerequisite and shared Base
+VM jobs; it preserves application code, later runtime TRA creation, model/auth
+settings, owning CCNG delivery, vendor appliance behavior and existing holds.
+Exact decision time is unavailable.
+
+The user confirmed one AAP per use case for now and directed retention of saved
+MAC/IP/hostname values. Base's optional `define_vm_mac` provides that interface;
+AIOps passes the saved MAC unchanged and checks imported guest identity before
+creation. Future central identity management is deferred. This supersedes the
+earlier unresolved MAC question below; no protected values are changed here.
+
+The primary agent approved reusing existing Base Git/Vault/API credentials and
+two job-local private checkouts. A small owning native argv entry is necessary:
+static import_playbook parses before downloaded input exists and cannot be
+wrapped in always cleanup across whole-play failures. Native builtins suffice;
+no general helper, new credential source or duplicated application plays were
+introduced. Private files and the SSH key remain inside the invocation's private
+scratch roots, with mode 0600 and always cleanup; hard termination is not covered.
+
+The primary agent approved using that same prerequisite with only the existing
+aiops_tra_prepare tag for the later runtime TRA job. The full path excludes TRA;
+the narrow path selects only TRA, then existing CA/hosts preparation. Separate
+Claude/MCP and CCNG jobs remain later runtime steps. Authentication-only selection
+never provisions. Always-tagged target/input checks run for admitted tags.
+
+Existing receipt support is opt-in and absent from active private declarations.
+The new shared-job boundary cannot establish exact prior creation provenance;
+it refuses receipt-aware deployment before mutation. Historical owning receipt
+and reversal helpers remain, without manufactured provenance or a new removal
+acceptance claim. Existing retirement and CloudCLI holds remain.
+
+Public source advances from 2.8.0 to 2.9.0, paired with private 0.16.0 and Base
+1.14.0's optional saved-MAC form. Focused native fixtures exercise actual template
+rendering/guards and local child execution using synthetic archives/Controller
+responses. Strict offline checks use existing dependencies only. The 11 entry, four owner-reader, nine shared-VM and six runtime source cases
+passed, as did strict offline production lint across 16 traversed files.
+Two obsolete lifecycle source assertions were updated and passed. Four unchanged
+XML/provider helper methods remain unverified: every available local interpreter
+checked lacks lxml; a targeted existing-tool rerun confirmed that dependency gap.
+Fourteen other lifecycle methods passed. No dependency was installed.
+The implementation commit is recorded after publication. No AAP,
+guest, Hub or protected live input operation was performed. Formal full CoP/APME
+and deployed functional acceptance remain unperformed for this adaptation.
+
+
 ## Assess current Base integration — 2026-12-17 CET
 
 The user requested AIOps review and a rewrite where necessary. Source review at

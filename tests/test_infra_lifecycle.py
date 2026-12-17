@@ -156,12 +156,11 @@ class InfrastructureLifecycleTests(unittest.TestCase):
 
     def test_actual_provisioning_expression_excludes_runtime_tra(self):
         plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
-        create = next(play for play in plays if play.get("name") == "Create the RHEL VMs on the hypervisor")
-        role = next(task for task in create["tasks"] if task.get("ansible.builtin.include_role", {}).get("name") == "rhel_vm")
-        variables = {"infra": {"aiops_tra_vm_name": "runtime-tra", "aiops_infra_rhel_vms": [
-            {"name": "runtime-tra"}, {"name": "deployment-testserver"}]}}
+        create = next(play for play in plays if play.get("name") == "Deploy the selected RHEL guests through shared Base jobs")
+        variables = {"ansible_run_tags": ["all"], "aiops_tra_vm_name": "runtime-tra", "aiops_infra_rhel_vms": [
+            {"name": "runtime-tra"}, {"name": "deployment-testserver"}]}
         rendered = Templar(loader=DataLoader(), variables=variables).template(
-            trust_as_template(role["vars"]["rhel_vm_list"]))
+            trust_as_template(create["vars"]["aiops_shared_vms"]))
         self.assertEqual(rendered, [{"name": "deployment-testserver"}])
 
     def test_receipt_requires_complete_prior_provenance_and_unknown_appliance_guard_precedes_creation(self):
@@ -169,7 +168,7 @@ class InfrastructureLifecycleTests(unittest.TestCase):
         self.assertTrue(any("Refuse incomplete prior provenance" in task.get("name", "") for task in initialize))
         plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
         baseline = next(index for index, play in enumerate(plays) if play.get("name") == "Capture deployment baselines before changing the hypervisor")
-        creation = next(index for index, play in enumerate(plays) if play.get("name") == "Create the RHEL VMs on the hypervisor")
+        creation = next(index for index, play in enumerate(plays) if play.get("name") == "Deploy the selected RHEL guests through shared Base jobs")
         self.assertLess(baseline, creation)
         self.assertIn("Refuse unknown preexisting appliance", str(plays[baseline]))
 

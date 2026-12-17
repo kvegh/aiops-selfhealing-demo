@@ -1,0 +1,123 @@
+---
+# One exact saved AIOps guest. Base owns registration, provisioning and common
+# OS setup; AIOps retains its identity and the time when runtime TRA is created.
+- name: Validate the saved guest against the supported shared form
+  ansible.builtin.assert:
+    that:
+      - aiops_shared_vm.name is match('^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
+      - aiops_shared_vm.mac is match('^52:54:00(?::[0-9a-f]{2}){3}\Z')
+      - aiops_shared_vm.disk_size is match('^[1-9][0-9]{1,4}G\Z')
+      - aiops_shared_vm.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2') in aiops_shared_images
+      - aiops_infra_network == 'internal' and aiops_infra_vm_dir == '/opt/vms'
+      - aiops_shared_vm.keys() | difference(['name', 'inventory_alias', 'mac', 'ip', 'vcpus', 'memory_mib', 'disk_size', 'image']) | length == 0
+    quiet: true
+  vars:
+    aiops_shared_images:
+      - /opt/images/rhel-9.9-x86_64-kvm.qcow2
+      - /opt/images/rhel-9.4-x86_64-kvm.qcow2
+
+- name: Select the exact shared guest representation
+  ansible.builtin.set_fact:
+    aiops_shared_expected: >-
+      {{ aiops_shared_vm | dict2items | rejectattr('key', 'in', ['name', 'inventory_alias']) | items2dict
+         | combine({'image': aiops_shared_vm.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2')}) }}
+
+- name: Refuse an incompatible existing Git guest before any shared launch
+  ansible.builtin.assert:
+    that:
+      - aiops_shared_vm.name in groups.get('rhel_vms', [])
+      - hostvars[aiops_shared_vm.name].vm_hypervisor == aiops_owner_name
+      - hostvars[aiops_shared_vm.name].vm == aiops_shared_expected
+    quiet: true
+    fail_msg: An existing guest must match the saved AIOps identity, owner and resources exactly.
+  when: aiops_shared_vm.name in aiops_saved_inventory_hosts
+
+- name: Register only an absent saved guest through Base
+  ansible.controller.job_launch:
+    aap_hostname: "{{ aiops_base_login.host }}"
+    aap_token: "{{ aiops_base_login.aap_token }}"
+    aap_validate_certs: true
+    organization: Default
+    name: "{{ aiops_base_job_ids['Define new VM'] }}"
+    extra_vars:
+      define_vm_name: "{{ aiops_shared_vm.name }}"
+      define_vm_hypervisor: "{{ aiops_owner_name }}"
+      define_vm_os: "{{ 'rhel-9.4' if aiops_shared_expected.image.endswith('rhel-9.4-x86_64-kvm.qcow2') else 'rhel-9.9' }}"
+      define_vm_range: aiops
+      define_vm_address: "{{ aiops_shared_vm.ip }}"
+      define_vm_mac: "{{ aiops_shared_vm.mac }}"
+      define_vm_vcpus: "{{ aiops_shared_vm.vcpus }}"
+      define_vm_memory_mib: "{{ aiops_shared_vm.memory_mib }}"
+      define_vm_disk_gib: "{{ aiops_shared_vm.disk_size[:-1] | int }}"
+    wait: true
+    interval: 5
+    timeout: 7200
+  register: aiops_shared_definition
+  failed_when: aiops_shared_definition is failed or aiops_shared_definition.status | default('') != 'successful'
+  when: aiops_shared_vm.name not in aiops_saved_inventory_hosts
+
+# Refresh on retries too: a prior job may have committed the exact definition
+# but failed before importing it. This updates only the selected source.
+- name: Refresh the actual shared Git inventory
+  ansible.controller.inventory_source_update:
+    aap_hostname: "{{ aiops_base_login.host }}"
+    aap_token: "{{ aiops_base_login.aap_token }}"
+    aap_validate_certs: true
+    organization: Default
+    inventory: AutoDeploy
+    name: AutoDeploy Inventory from Git
+    wait: true
+    interval: 5
+    timeout: 1800
+
+- name: Read the imported selected guest before provisioning
+  ansible.builtin.set_fact:
+    aiops_shared_imported: >-
+      {{ query('ansible.controller.controller_api', 'hosts',
+               query_params={'inventory': aiops_base_source.inventory, 'name': aiops_shared_vm.name},
+               expect_one=true, **aiops_base_login) | first }}
+
+- name: Refuse a stale or redirected imported guest
+  ansible.builtin.assert:
+    that:
+      - aiops_shared_imported.enabled
+      - imported.vm_hypervisor == aiops_owner_name
+      - imported.vm == aiops_shared_expected
+      - "'rhel_vms' in imported_groups"
+      - imported_groups | intersect(['aap_vms', 'windows_vms', 'linux_vms', 'hypervisors']) | length == 0
+    quiet: true
+  vars:
+    imported: "{{ aiops_shared_imported.variables | from_yaml }}"
+    imported_groups: >-
+      {{ query('ansible.controller.controller_api', 'hosts/' ~ aiops_shared_imported.id ~ '/groups',
+               return_all=true, **aiops_base_login) | map(attribute='name') | list }}
+
+- name: Create only the validated selected guest through Base
+  ansible.controller.job_launch:
+    aap_hostname: "{{ aiops_base_login.host }}"
+    aap_token: "{{ aiops_base_login.aap_token }}"
+    aap_validate_certs: true
+    organization: Default
+    name: "{{ aiops_base_job_ids['Deploy defined VMs'] }}"
+    extra_vars:
+      deploy_vm_name: "{{ aiops_shared_vm.name }}"
+    wait: true
+    interval: 5
+    timeout: 7200
+  register: aiops_shared_creation
+  failed_when: aiops_shared_creation is failed or aiops_shared_creation.status | default('') != 'successful'
+
+- name: Configure RHEL on the same selected guest through Base
+  ansible.controller.job_launch:
+    aap_hostname: "{{ aiops_base_login.host }}"
+    aap_token: "{{ aiops_base_login.aap_token }}"
+    aap_validate_certs: true
+    organization: Default
+    name: "{{ aiops_base_job_ids['Configure RHEL OS'] }}"
+    extra_vars:
+      vm_names: "{{ aiops_shared_vm.name }}"
+    wait: true
+    interval: 5
+    timeout: 7200
+  register: aiops_shared_setup
+  failed_when: aiops_shared_setup is failed or aiops_shared_setup.status | default('') != 'successful'

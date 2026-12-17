@@ -1,0 +1,89 @@
+---
+# Native Controller lookups reject unsupported launch forms before Define can
+# commit a guest or an ignored selector could deploy other missing guests.
+- name: Require authenticated access to the selected Gateway
+  ansible.builtin.assert:
+    that:
+      - aiops_base_login.host is match('^https://[a-zA-Z0-9.-]+(:[0-9]+)?/?\Z')
+      - aiops_base_login.aap_token | length > 0
+    quiet: true
+
+- name: Read the three local shared VM templates
+  ansible.builtin.set_fact:
+    aiops_base_templates: >-
+      {{ query('ansible.controller.controller_api', 'job_templates',
+               query_params={'organization__name': 'Default',
+                             'name__in': 'Define new VM,Deploy defined VMs,Configure RHEL OS'},
+               **aiops_base_login) }}
+    aiops_base_surveys: {}
+    aiops_base_forms:
+      Define new VM:
+        inventory: AAP Base
+        playbook: playbooks/vm-define.yml
+        inputs: [define_vm_name, define_vm_hypervisor, define_vm_os, define_vm_vcpus,
+                 define_vm_memory_mib, define_vm_disk_gib, define_vm_range, define_vm_address, define_vm_mac]
+      Deploy defined VMs:
+        inventory: AutoDeploy
+        playbook: playbooks/vm-deploy.yml
+        inputs: [deploy_vm_name]
+      Configure RHEL OS:
+        inventory: AutoDeploy
+        playbook: playbooks/vm-setup-rhel.yml
+        inputs: [vm_names]
+
+- name: Require all three unique shared templates
+  ansible.builtin.assert:
+    that:
+      - aiops_base_templates | map(attribute='name') | sort == aiops_base_forms.keys() | sort
+      - aiops_base_templates | map(attribute='id') | unique | length == 3
+    quiet: true
+
+- name: Read each shared template's launch form
+  ansible.builtin.set_fact:
+    aiops_base_surveys: >-
+      {{ aiops_base_surveys | combine({item.name: query('ansible.controller.controller_api',
+         'job_templates/' ~ (item.id | int) ~ '/survey_spec', **aiops_base_login) | first}) }}
+  loop: "{{ aiops_base_templates }}"
+
+- name: Refuse changed project bindings or unsupported guest selectors
+  ansible.builtin.assert:
+    that:
+      - item.summary_fields.project.name == 'AAP Base'
+      - item.summary_fields.inventory.name == expected.inventory
+      - item.playbook == expected.playbook and item.job_type == 'run'
+      - item.limit == '' and item.scm_branch == '' and item.job_tags == '' and item.skip_tags == ''
+      - item.job_slice_count == 1 and not item.allow_simultaneous
+      - item.ask_variables_on_launch is false and item.ask_inventory_on_launch is false
+      - item.ask_limit_on_launch is false and item.survey_enabled is true
+      - expected.inputs | difference(questions | map(attribute='variable') | list) | length == 0
+      - questions | selectattr('variable', 'in', expected.inputs) | map(attribute='default') | unique | list == ['']
+    quiet: true
+    fail_msg: Install the matching shared Base jobs with exact guest selection and optional saved MAC support.
+  vars:
+    expected: "{{ aiops_base_forms[item.name] }}"
+    questions: "{{ aiops_base_surveys[item.name].spec }}"
+  loop: "{{ aiops_base_templates }}"
+
+- name: Verify the shared inventory source before changing Git
+  ansible.builtin.set_fact:
+    aiops_base_source: >-
+      {{ query('ansible.controller.controller_api', 'inventory_sources',
+               query_params={'inventory__organization__name': 'Default', 'inventory__name': 'AutoDeploy',
+                             'name': 'AutoDeploy Inventory from Git'}, expect_one=true, **aiops_base_login) | first }}
+    aiops_base_job_ids: "{{ aiops_base_templates | items2dict(key_name='name', value_name='id') }}"
+
+- name: Require the same owner repository and branch for shared VM jobs
+  ansible.builtin.assert:
+    that:
+      - aiops_base_source.source == 'scm' and aiops_base_source.source_path == 'inventory/'
+      - aiops_base_source.update_on_launch and aiops_base_source.update_cache_timeout == 0
+      - source_project.scm_url == 'https://github.com/' ~ cac_repository ~ '.git'
+      - source_project.scm_branch == cac_repository_ref
+      - source_project.scm_update_on_launch and source_project.scm_update_cache_timeout == 0
+      - >-
+        (define_job.extra_vars | from_yaml) ==
+        {'cac_repository': cac_repository, 'cac_repository_ref': cac_repository_ref}
+    quiet: true
+  vars:
+    source_project: "{{ query('ansible.controller.controller_api', 'projects/' ~ aiops_base_source.source_project, **aiops_base_login) | first }}"
+    define_job: "{{ aiops_base_templates | selectattr('name', 'equalto', 'Define new VM') | first }}"

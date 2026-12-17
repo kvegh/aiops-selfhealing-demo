@@ -1,13 +1,9 @@
 # AIOps self-healing demo
 
-Published source **2.8.0** includes deployment-only reversal receipts and
-shared VM consumer evidence. Implementation `24516b23f40b1f3cafadb44a4b550bd956122a35` was independently verified
-on remote main. Live combined deployment/removal acceptance remains unverified.
-
-Working source **2.8.0** adds protected infrastructure receipts, owning reversal
-hooks and actual shared-VM references to the Zabbix/EDA/AAP self-healing demo.
-Implementation commit and publication are pending coordinated delivery. No live
-deployment/removal or 2.8.0 functional acceptance is claimed.
+Source **2.9.0** adapts infrastructure deployment to current shared Base jobs
+and a target-local prerequisite. Pair it with private **0.16.0** and Base
+**1.14.0** or later with optional saved-MAC support. Source checks are described
+below. Current-Base deployment and combined removal acceptance remain unverified.
 
 Removal treats a VM created by Deploy UseCase as one complete unit, including
 later workload data and its snapshots; the user confirmed that data is volatile.
@@ -44,29 +40,59 @@ No connection alias, credential value or source-route argument enters VM
 registry identity. Earlier references are retained across repeated/tagged runs.
 
 
-## Current Base deployment compatibility assessment
+## Current Base integration
 
-A source assessment against the current lean AutoDeploy Base found a focused
-integration rewrite necessary. Application behavior is outside that rewrite:
-retain website recovery, EDA, alarm-only Claude diagnosis, existing model/login
-settings, CCNG's owning playbook and the vendor appliance delivery behavior.
+The use-case deployer applies AIOps `usecase-infra` CaC, then starts and waits for
+**Deploy External Prerequirements: aiops_selfhealing** on the selected AAP. That
+job runs `playbooks/deploy-infrastructure.yml`. Only after infrastructure succeeds
+does the deployer continue with AAP configuration and application content.
+Website recovery, EDA, alarm-only Claude diagnosis, model/login settings,
+CCNG's owning installer and vendor appliance delivery retain their existing code.
 
-The private AIOps configuration currently supplies the earlier `aap-infra/`
-data tree, not the new `usecase-infra` prerequisite CaC. Its TRA caller names
-`AutoDeploy - Deploy RHEL VMs` and `Deploy UseCase AAP infra`, while the current
-Base provides `Define new VM`, `Deploy defined VMs` and `Configure RHEL OS` with
-exact named-guest inputs. Shared settings also use the earlier owner Vault and
-inventory file locations. A name-only replacement cannot repair these input
-and execution-context differences.
+The prerequisite uses the existing Base repository, Vault and API credentials.
+Its fixed inputs are `cac_repository`, `cac_repository_ref`,
+`aiops_cac_repository`, `aiops_cac_repository_ref` and `usecase_target_aap`.
+The survey accepts `deployment_version`, which must match the full AAP name.
+There is no new credential source. The job downloads one owner checkout and one
+AIOps checkout. Shared Vault values load before dependent references. The exact
+CMDB owner and the actual owner inventory must agree on the target AAP.
+Native inventory resolution retains per-host settings and lazy shared values.
 
-The proposed adaptation reuses the native target-local prerequisite mechanism
-and shared Base VM jobs. It must preserve the separate application workflow and
-narrow `aiops_tra_prepare` behavior. Protected input delivery and compatibility
-of saved VM definitions need agreement before implementation. In particular,
-Base derives VM MAC addresses; this review does not authorize replacing saved
-MACs, addresses, identities or keys. Existing receipt/provenance and retirement
-holds remain in force. No new live deployment or successful current-Base
-compatibility is claimed by this assessment.
+A small native `ansible-playbook` argv call runs the existing complete
+infrastructure playbook. A static `import_playbook` parses before these private
+checkouts exist and cannot run inside a cleanup block. The owning wrapper uses
+`block/always`; its private checkout directories contain the Vault input,
+routing context and temporary SSH key, and are removed after success or task
+failure. Protected files use mode 0600. Nested output is not printed, and no
+secret or private configuration is returned as a workflow artifact. A forced
+process termination can prevent Ansible cleanup; no hard-kill guarantee is made.
+
+The full path provisions only deployment RHEL guests. It excludes TRA, which
+remains a later runtime action. The existing **AIOps - Deploy TRA** job requests
+only `aiops_tra_prepare` on the same prerequisite, then starts the separate
+Claude/MCP and CCNG jobs. That narrow path provisions only the saved TRA before
+its existing CA/hosts preparation. `aiops_frontend_auth` never provisions guests.
+Unknown, combined or skipped tag selections are refused by the owning entry.
+
+Both VM paths call **Define new VM**, **Deploy defined VMs** and
+**Configure RHEL OS** with one exact saved guest. They retain its MAC, address,
+name and resources. A matching existing Git definition is reused; a mismatch
+stops. The actual shared inventory is refreshed and its imported guest checked
+before creation. Unsupported forms, absent MAC admission or a different owner
+source stop before VM registration. Each child must succeed before the next.
+Shared RHEL setup reconciles the selected existing guest on a repeat.
+
+The user confirmed one AAP per use case for now. Saved fixed identities stay in
+place. Future central identity management is deferred; no central allocation
+system is introduced here. Existing retirement, CloudCLI and provenance holds
+remain. Receipt mode is opt-in in the earlier infrastructure source and absent
+from current private declarations. The current owning entry refuses receipt-aware
+deployment before mutation because shared-job creation does not yet provide the
+required exact protected provenance. It does not fabricate a receipt.
+
+The source assessment is commit `61c2647`. The integration tests below cover
+source behavior; formal full CoP/APME and authorized deployed functional checks
+remain unperformed for this adaptation.
 
 ## Deployment-only infrastructure reversal
 
@@ -102,9 +128,11 @@ actual latest applied fields, exact newly created VM identities and four owning
 hooks: `playbooks/lifecycle-preflight.yml`, `lifecycle-before-retire.yml`,
 `lifecycle-after-retire.yml` and `lifecycle-verify.yml`. Their SHA256 values are
 computed from the actual checked-out files; AutoDeploy pins the whole source
-commit independently. Existing catalog `infra_repository`, `infra_ref` and
-`infra_playbook` bindings remain sufficient; there is no second installer or
-new catalog enablement flag.
+commit independently. The earlier receipt-aware catalog used `infra_repository`, `infra_ref` and
+`infra_playbook`. These are historical lifecycle bindings, not the current
+prerequisite entry. The current shared-job path refuses receipt mode until
+its protected creation evidence is integrated; owning reversal hooks remain
+available for their existing supported receipts.
 
 This first draft holds combined removal before quiesce when any referenced VM
 is retained and the receipt has external effects/hooks. The owning reversals do
@@ -187,14 +215,14 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired source versions: public **2.8.0**, private **0.15.1**. The private label/configuration baseline is unchanged by the receipt implementation.
+Paired current source versions: public **2.9.0**, private **0.16.0**. The private label/configuration baseline is unchanged by the receipt implementation.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
 for the approved scope and verification limits.
 
 
-Version **2.8.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.9.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -281,15 +309,13 @@ and successful AIOps demo functionality testing with it. Preserve its existing
 code and runtime until both conditions hold. See the
 [decision history](design_decisions_history.md#separate-demo-automation-from-development--2026-12-08-cet).
 
-**Provisioning ownership:** base AAP configuration provides AutoDeployer's
-generic VM jobs. The AIOps-owned **AIOps - Deploy TRA** job selects only its
-configured TRA by name in **AutoDeploy - Deploy RHEL VMs**, then runs existing
-TRA configuration jobs. AIOps retains the single VM definition and tool settings
-in its private CaC; it does not copy definitions or decrypted files into launch
-variables. The full infra node creates testserver1 through the shared `rhel_vm`
-role and prepares the unchanged appliance/frontends. CCNG installs only onto the
-existing target. Development setup remains separate from AIOps and its teardown.
-See the [ownership decision](design_decisions_history.md#2026-12-08--autodeployer-owns-generic-guest-provisioning).
+**Provisioning ownership:** Base provides generic definition, VM deployment and
+RHEL configuration jobs. AIOps retains each saved definition in its private CaC
+and passes only required non-secret definition fields and exact-name selectors.
+The ordinary prerequisite excludes TRA. The later **AIOps - Deploy TRA** job
+requests the narrow prerequisite path, then existing application jobs. The
+vendor appliance retains its existing owning installer; CCNG receives an
+existing prepared target. Development setup remains separate from AIOps.
 
 The configured VM `name` is its actual libvirt, DHCP and disk identity. An optional
 `inventory_alias` adds the same host to an in-memory group for application plays;
@@ -356,7 +382,8 @@ authenticated Event Stream.
 
 | Playbook | Job template / runner | Purpose |
 |---|---|---|
-| `aap-infra.yml` | AutoDeploy deployer, infra node | testserver1 through shared `rhel_vm`, appliance, public DNS, certificates, vhosts and Basic auth; TRA CA/hosts preparation only when explicitly selected |
+| `deploy-infrastructure.yml` | Deploy External Prerequirements: aiops_selfhealing | Protected owner/input checkout, exact target/tag admission, native infrastructure execution and cleanup |
+| `aap-infra.yml` | owning prerequisite child | Shared Base jobs for selected RHEL guests; unchanged appliance/frontends; TRA-only provisioning and CA/hosts preparation when explicitly selected |
 | `deploy-tra.yml` | AIOps - Deploy TRA | Exact generic TRA provisioning, tagged CA/hosts preparation, existing Claude/MCP and CCNG jobs, in order |
 | `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared automation account/key/sudo, root-password rotation and frontend wait |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
@@ -412,27 +439,18 @@ config left unloaded by an earlier failed run becomes active on the next run.
 
 ## Deploy
 
-1. Deploy the CCNG use case to the target AAP (it provides the job template
-   *Deploy Command Center NG*).
-2. On the deploying AAP run the workflow **Deploy UseCase AIOps self-healing**
-   with `usecase_target_aap` (for example `aap27-v34`). The AutoDeploy
-   deployer runs infra (`playbooks/aap-infra.yml` of this repository, from
-   its catalog entry), AAP config and AAP content (all AAP objects of the
-   private CaC, enabled rulebook activation). Its testserver1 comes from the
-   shared role `rhel_vm` of the AutoDeploy repository (the deployer supplies
-   `ANSIBLE_ROLES_PATH`). TRA is created later by its own AIOps job through the
-   generic RHEL job. A VM is registered, grown and updated only when created;
-   a newer patch level means separately retiring and recreating it.
-3. On the target AAP run the workflow **AIOps - Deploy and test**:
-   sync block (Project Sync of *AIOps Self-Healing* and *AIOps CaC*,
-   Inventory Source Sync of *AIOps Inventory from Git*, in parallel) ->
-   Deploy Zabbix Agent -> Enable Demo Website -> Configure Zabbix ->
-   AIOps - Deploy TRA -> Functional Test.
-   The TRA job runs generic exact-name provisioning, explicit TRA preparation,
-   the existing Claude/MCP job and the existing CCNG job. There is no second
-   CCNG node in the outer workflow.
-   The agent runs before Zabbix knows testserver1 and the website is green
-   before its check exists, so the deploy itself starts no remediation.
+1. Deploy the CCNG use case to the selected AAP. It supplies **Deploy Command
+   Center NG**, which installs software onto an existing target.
+2. Select `aiops_selfhealing` and one registered AAP in **Deploy defined UseCases
+   to AAP**. The deployer applies prerequisite CaC, starts its target-local
+   infrastructure job and waits, then applies AAP configuration and content.
+   Shared Base jobs prepare deployment RHEL guests; AIOps retains its vendor
+   appliance and frontend installation. TRA is excluded from this first stage.
+3. Run **AIOps - Deploy and test** on that AAP. The existing project/inventory
+   synchronization, agent, website, Zabbix, runtime TRA and functional-test
+   sequence remains. The TRA step provisions only TRA through the narrow
+   prerequisite path, then runs Claude/MCP and CCNG once. The existing order
+   makes the website healthy before Zabbix begins its check.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
@@ -440,27 +458,20 @@ After a content rerun that recreates the Event Stream (new URL), run
 ## Deploy only the TRA
 
 Run **AIOps - Deploy TRA** on the selected, configured AAP. Its existing
-**AIOps AAP API** credential launches the four existing jobs and waits for each
-successful terminal result before starting the next. The generic launch passes
-only `usecase_name: AIOps self-healing` and the exact `aiops_tra_vm_name` as
-`usecase_vm_names`; it never passes `all`, a VM map, an SSH key or a decrypted
-runtime file. The base job resolves the saved VM definition itself.
+**AIOps AAP API** credential launches the target-local prerequisite with
+`tags: aiops_tra_prepare` and the selected `deployment_version`. It verifies
+the prerequisite's fixed target and launch form first. The prerequisite reads
+its saved private guest, uses exact-name shared Base jobs and prepares the
+TRA CA/hosts. Successful completion permits the existing Claude/MCP job and
+then the existing CCNG job. Each launch has one successful wait before the next.
 
-The template's AAP target is rendered during CaC application, not selected by a
-launch variable. The selected AAP must already have the generic RHEL job,
-tag-filtered infra job, existing Claude/MCP and CCNG templates, their current
-credentials, and permission for the existing API credential to use them. No
-credential source, token scope or role grant is added here. CCNG receives its
-existing AIOps inventory/guest credential/TRA limit and keeps its Codex-login
-credential. It runs once.
-
-The full infra run retains the TRA definition for frontend calculations but
-excludes it from VM creation and skips early TRA connections. Tagged preparation
-runs only after generic provisioning. Standalone TRA deployment does not launch
-the Zabbix appliance, website, frontend or testserver1 deployment stages.
-Its existing MCP setup still adds the fresh Linux-MCP key on the monitored host
-and regenerates its dedicated read-only Zabbix MCP token; those integration
-effects are unchanged.
+The AAP target remains rendered during private CaC application. CCNG keeps its
+existing AIOps inventory, TRA limit, guest Machine credential and Codex-login
+credential. No credential source, token scope or role grant is added here.
+Standalone TRA deployment does not launch the appliance, website, frontend
+or ordinary deployment-guest stages. Existing MCP key/token integration effects
+are unchanged. No VM map containing a private key or decrypted runtime file
+crosses a persisted launch boundary.
 
 Each child ID and template name is reported without private arguments. A child
 failure stops the sequence. No launch is automatically retried, and a wait timeout
@@ -478,8 +489,8 @@ python3 -m unittest discover -s tests -p test_tra_deployment.py -v
 ```
 
 The test-only Python runs the actual control playbook through native Ansible.
-Two small temporary controller action substitutes record synthetic jobs because
-these source checks must not contact AAP or launch real work. They verify exact
+Temporary Controller lookup/action substitutes return synthetic bindings and
+record synthetic jobs because these checks must not contact AAP or launch work. They verify exact
 selector-only inputs, child order, successful waits, failure/cancellation/launch
 refusal, single CCNG execution, the full-infra VM exclusion and default tag
 selection that prevents early TRA access. No alternative runtime framework or
@@ -489,50 +500,23 @@ remain live acceptance checks. No extra collection, tool or dependency is added.
 
 ## Prepare a fresh TRA for the AAP MCP server
 
-After generic VM provisioning, use the existing **Deploy UseCase AAP infra**
-job with the deployer's existing optional filter when the guest lacks the
-configured CA or resolves the AAP name to its public address:
-
-```yaml
-usecase_name: AIOps self-healing
-usecase_target_aap: aap27-vXY
-usecase_infra_tags: aiops_tra_prepare
-```
-
-This selects existing target preparation, the TRA's CA trust and internal AAP
-hostname mapping, and temporary SSH-key cleanup. It does not create VMs or
-change Zabbix, DNS, frontend authentication, vhosts or other guests. It uses
-the existing protected inputs and the normal supported deployment job. No TLS
-verification bypass or ad hoc configuration is needed. Omitting the filter
-retains the full infrastructure run; `aiops_frontend_auth` retains its existing
-scope. Refresh the AIOps project before use and verify DNS/TLS from the fresh
-TRA before installing Claude/MCP and CCNG. Native connection policy is unchanged.
+Run **AIOps - Deploy TRA** for the complete runtime sequence. For an authorized
+preparation-only repeat, launch **Deploy External Prerequirements:
+aiops_selfhealing** on its fixed target with job tag `aiops_tra_prepare` and
+matching `deployment_version`. This path first reconciles only the saved TRA
+through shared Base jobs, then its CA trust and internal AAP hostname mapping.
+It does not select ordinary deployment guests, the appliance or frontends.
+Native TLS and SSH connection policy remain unchanged.
 
 ## Frontend authentication updates
 
-Use the existing **Deploy UseCase AAP infra** job with the deployer's optional
-`usecase_infra_tags` input to update only the protected frontend authentication
-file from private CaC:
-
-```yaml
-usecase_name: AIOps self-healing
-usecase_target_aap: aap27-vXY
-usecase_infra_tags: aiops_frontend_auth
-```
-
-This selects target preparation, the existing protected Basic-auth file copy,
-and temporary SSH-key cleanup. VM creation, appliance administration, DNS,
-certificates, vhost changes and nginx reload are not selected. Nginx reads the
-authentication file for each request, so changing that file needs no reload.
-The optional deployer filter must be available; omitted filters retain the full
-infrastructure run. Verify the selected task list before launching a filtered
-job, then check the normal protected HTTPS sign-in. Never put credentials in
-launch variables or public documentation.
-
-Offline task selection passed with the existing core 2.20.10 execution
-environment: only target preparation, the auth copy and cleanup were selected;
-`--tags all` retained the normal infrastructure tasks. A normal filtered AAP
-apply and the protected HTTPS sign-in still require live verification.
+Launch the same target-local prerequisite with job tag `aiops_frontend_auth`
+and matching `deployment_version` to update only the protected frontend
+authentication file. The owning input/target checks and private-file cleanup
+still run. Shared VM jobs, appliance administration, DNS, certificates, vhost
+changes and nginx reload are not selected. Nginx reads that authentication file
+per request. Keep credentials in the existing protected configuration.
+Current filtered AAP execution and protected HTTPS sign-in need live verification.
 
 ## Zabbix appliance administration
 
@@ -680,7 +664,9 @@ private companion repository `aiops-selfhealing-demo-secrets`:
   source), and the project *AIOps Self-Healing* does not sync on launch.
   The deployer re-syncs the project on every run; after pushing playbook
   changes run the deployer or sync the project by hand.
-- `aap-content/`: AAP objects applied by the deployer (credentials, project,
+- `usecase-infra/`: target-local prerequisite JT and its existing public project;
+  infrastructure data stays in `aap-infra/`.
+- `aap-content/`: AAP objects applied by the deployer (credentials,
   inventory + source, job templates, workflow, EDA objects, hub content).
 - `env_variables.yml`: plain YAML with inline vault values (vault ID `cac`)
   for values with several readers; single-reader secrets are inline vault
@@ -690,40 +676,63 @@ Values several use cases share (SSH key, DNS token, Red Hat registration,
 GitHub tokens, the target AAP token) come from the AutoDeploy private
 repository, never copied.
 
-## Shared AutoDeploy inventory
+## Shared AutoDeploy inventory and source checks
 
-AIOps infrastructure and the legacy appliance reader consume shared non-secret
-settings from the AutoDeploy companion's standard YAML inventory,
-`usecases/autodeploy/inventory/hosts.yml`, under `all.vars`. Apply this source
-with the matching private AIOps 0.15.1 pointer and the AutoDeploy inventory
-migration. The obsolete CoP inventory-name selector is removed. Secrets retain
-their existing Vault/credential inputs; AIOps's Git inventory, target binding and
-unsynchronized website inventory are unchanged.
+The active infrastructure child reads the selected owner's native `inventory/`
+hostvars and `credentials/all_creds.yml` from the existing owner checkout.
+It requires the target AAP's `vm_hypervisor` to match the unique CMDB owner.
+The old `all.vars` file reader survives only in manual `zabbix-legacy.yml`;
+that legacy entry is not part of this current-Base deployment path.
 
-This is source compatibility for the approved Git-inventory rollout. It performs
-no AAP apply or guest operation and does not establish a deployed result. Before
-normal infrastructure execution, synchronize the public source project and apply
-the matching private inputs through the existing authorized sequence. A cached
-older public project still expects the preceding file layout.
-
-Run the focused source regression in the existing Ansible core 2.20 environment:
+Use the existing Python/PyYAML and Ansible core 2.20 environment with the pinned
+Controller collection. Run the focused source checks without a deployed target:
 
 ```sh
+python3 -m unittest discover -s tests -p test_infrastructure_entry.py -v
 python3 -m unittest discover -s tests -p test_autodeploy_inventory.py -v
+python3 -m unittest discover -s tests -p test_shared_vm_jobs.py -v
+python3 -m unittest discover -s tests -p test_tra_deployment.py -v
 ```
 
-The small test-only Python fixture selects the actual native `include_vars`,
-`set_fact` and `add_host` tasks with generic local data. It checks unchanged
-selected values, lazy treatment of unrelated job-time expressions, and refusal
-of missing shared input. Syntax checks alone do not exercise those templates;
-no extra plugin, module or dependency is introduced. No host is contacted.
-The three focused tests passed on existing core 2.20.10/Python 3.12.15. An
-additional protected comparison of the actual prior and migrated owner files
-preserved all fifteen selected values across both readers. Offline syntax checks
-of both complete playbooks passed with the already installed collections. Strict
-lint was not run successfully because that execution image has no ansible-lint;
-no dependency was installed. Actual deployed infrastructure and end-to-end AAP
-acceptance remain separate.
+The entry fixture replaces only remote archive transfer and supplies a safe
+local child. Actual archive unpacking, synthetic Vault decryption, owner
+inventory, protected file permissions, native child invocation and cleanup run.
+It covers full and narrow tags, wrong target/version, missing/ambiguous owner,
+receipt refusal and child/download failures. It preserves unrelated files.
+
+The selected-owner fixture executes actual native reader tasks. The shared VM
+fixtures use temporary Controller lookup/action substitutes with actual caller
+selection and guards. They cover saved fixed identity, existing guest reuse,
+source/form drift, imported-host mismatch, full/runtime isolation and failed
+stages. These Python fixtures are necessary to test native rendering and job
+boundaries safely (necessity 7/10); they are test-only and ship no production
+module, custom plugin, service or framework.
+
+For authorized deployed acceptance, deploy the use case through the normal Base
+job and verify the prerequisite starts before content. Check each exact guest's
+three shared child outcomes, identity preservation on repeat, appliance/frontends
+and unchanged **AIOps - Deploy and test** functional outcomes. Test the narrow
+runtime path separately and verify a single CCNG installation on TRA. API/RBAC,
+Hub collection preparation, new Base MAC admission and current-Base end-to-end
+functionality remain unverified until these real jobs succeed. No dependency
+installation or live operation is authorized by the source-test commands.
+
+Verification in the existing tools passed 11 entry cases, four owner-reader
+cases, nine shared-VM cases and six TRA-control cases. Strict offline production
+lint passed 16 traversed files with no findings. The 20-method legacy lifecycle
+suite initially had two obsolete role-structure assertions; both pass after
+updating the same selection/order checks. Four unchanged XML/provider test
+methods cannot complete because available local Python interpreters lack
+`lxml`; their other failures are dependency errors, not an accepted result.
+The other 14 lifecycle methods passed. No dependency was installed. This is a
+source-verification gap, separate from the new entry's receipt-mode refusal.
+
+The native argv and tag behavior follow the official
+[core 2.20 command documentation](https://docs.ansible.com/projects/ansible-core/2.20/collections/ansible/builtin/command_module.html)
+and [tag documentation](https://docs.ansible.com/projects/ansible-core/2.20/playbook_guide/playbooks_tags.html).
+Native builtins and the existing certified Controller collection support this
+caller; a custom runtime helper is unnecessary. The existing vendor appliance
+community/raw capability decisions remain unchanged.
 
 ## Credentials
 

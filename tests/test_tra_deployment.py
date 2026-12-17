@@ -20,8 +20,7 @@ from ansible.template import Templar, trust_as_template
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = [
-    "AutoDeploy - Deploy RHEL VMs",
-    "Deploy UseCase AAP infra",
+    "Deploy External Prerequirements: aiops_selfhealing",
     "AIOps - Deploy Claude and MCP",
     "Deploy Command Center NG",
 ]
@@ -36,7 +35,7 @@ from ansible.plugins.action import ActionBase
 class ActionModule(ActionBase):
     _VALID_ARGS = frozenset({
         "job_template", "organization", "extra_vars", "inventory", "limit",
-        "credentials", "job_id", "timeout", "controller_host",
+        "credentials", "tags", "job_id", "timeout", "controller_host",
         "controller_oauthtoken", "validate_certs"
     })
     def run(self, tmp=None, task_vars=None):
@@ -77,12 +76,21 @@ class TraDeploymentTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
         collection = self.work / "collections/ansible_collections/ansible/controller"
-        for folder in ("plugins/action", "plugins/modules", "meta"):
+        for folder in ("plugins/action", "plugins/modules", "plugins/lookup", "meta"):
             (collection / folder).mkdir(parents=True)
         for name in ("job_launch", "job_wait"):
             (collection / "plugins/action" / (name + ".py")).write_text(ACTION)
             (collection / "plugins/modules" / (name + ".py")).write_text(
                 "# Test-only module marker; execution uses the action substitute.\n")
+        (collection / "plugins/lookup/controller_api.py").write_text("""
+from ansible.plugins.lookup import LookupBase
+class LookupModule(LookupBase):
+    def run(self, terms, variables=None, **kwargs):
+        if terms[0] == 'job_templates':
+            return [dict(id=10, extra_vars={'usecase_target_aap': variables.get('fixture_target', variables['usecase_target_aap'])},
+                         ask_tags_on_launch=True, survey_enabled=True, job_tags='', skip_tags='')]
+        return [dict(spec=[dict(variable='deployment_version')])]
+""")
         (collection / "galaxy.yml").write_text(
             "namespace: ansible\nname: controller\nversion: 0.0.0\n")
         self.inventory = self.work / "inventory"
@@ -124,15 +132,10 @@ class TraDeploymentTests(unittest.TestCase):
         self.assertEqual([(event["event"], event["template"]) for event in events],
                          [(action, name) for name in JOBS for action in ("launch", "wait")])
         launches = [event for event in events if event["event"] == "launch"]
-        self.assertEqual(launches[0]["arguments"]["extra_vars"], {
-            "usecase_name": "AIOps self-healing",
-            "usecase_vm_names": self.values["aiops_tra_vm_name"]})
-        self.assertEqual(launches[1]["arguments"]["extra_vars"], {
-            "usecase_name": "AIOps self-healing",
-            "usecase_target_aap": self.values["usecase_target_aap"],
-            "usecase_infra_tags": "aiops_tra_prepare"})
-        self.assertNotIn("extra_vars", launches[2]["arguments"])
-        ccng = launches[3]["arguments"]
+        self.assertEqual(launches[0]["arguments"]["extra_vars"], {"deployment_version": "v901"})
+        self.assertEqual(launches[0]["arguments"]["tags"], "aiops_tra_prepare")
+        self.assertNotIn("extra_vars", launches[1]["arguments"])
+        ccng = launches[2]["arguments"]
         self.assertEqual(ccng["inventory"], "AIOps Inventory")
         self.assertEqual(ccng["limit"], "tra")
         self.assertEqual(ccng["credentials"],
@@ -170,16 +173,23 @@ class TraDeploymentTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(events, [])
 
+    def test_wrong_prerequisite_target_stops_before_runtime_launch(self):
+        result, events = self.run_play({"fixture_target": "another-aap-v901"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(events, [])
+
     def test_full_infra_leaves_tra_for_the_control_job_and_skips_early_connection(self):
         plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
-        create = next(play for play in plays if play["name"] == "Create the RHEL VMs on the hypervisor")
-        expression = create["tasks"][0]["vars"]["rhel_vm_list"]
-        values = {"infra": {"aiops_tra_vm_name": "demo-tra-v901",
-                           "aiops_infra_rhel_vms": [
-                               {"name": "demo-tra-v901"}, {"name": "demo-test-v901"}]}}
-        rendered = Templar(loader=DataLoader(), variables=values).template(
-            trust_as_template(expression))
+        create = next(play for play in plays if play["name"] == "Deploy the selected RHEL guests through shared Base jobs")
+        expression = create["vars"]["aiops_shared_vms"]
+        values = {"aiops_tra_vm_name": "demo-tra-v901", "ansible_run_tags": ["all"],
+                  "aiops_infra_rhel_vms": [
+                      {"name": "demo-tra-v901"}, {"name": "demo-test-v901"}]}
+        rendered = Templar(loader=DataLoader(), variables=values).template(trust_as_template(expression))
         self.assertEqual(rendered, [{"name": "demo-test-v901"}])
+        values["ansible_run_tags"] = ["aiops_tra_prepare"]
+        rendered = Templar(loader=DataLoader(), variables=values).template(trust_as_template(expression))
+        self.assertEqual(rendered, [{"name": "demo-tra-v901"}])
         prepare = next(play for play in plays if play["name"] == "Let the TRA reach the target AAP's MCP server")
         # A harmless failing assertion proves native default tag selection skips
         # this guest play before the standalone provisioning job can run.
