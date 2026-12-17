@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Link existing supporting-code reasons — 2026-12-17 CET
+
+The primary agent authorized only the concrete missing rationale/comment-link
+remediation from the AIOps source-review draft. Source 2.9.2 adds links at the
+webhook implementation and its Ansible caller, and at existing command/raw task
+sites. Existing suitable lifecycle links remain intact. README sections explain
+the current capability choices; they do not select new modules, trust sources,
+credentials, providers, models or lifecycle behavior.
+
+This patch changes comments and documentation only. All fourteen changed YAML
+files parse identically to source ccbcc56 (2.9.1), and webhook JavaScript is
+identical with line comments removed. All 35 command/raw task sites have a
+resolving local README rationale link; existing suitable links were retained. No new tests, dependencies,
+AAP/model calls or private/NEXT changes are required. The review draft marks
+only the scoped rationale-link finding fixed; formal acceptance, SSH trust,
+EE/Hub/tool evidence, deprecations, XML dependency and live test gaps remain.
+The patch increment follows the repository version rule. Verification and the
+implementation commit are recorded with source publication evidence.
+The read-only trust assessment additionally traced owner-side/Base connection
+bypass settings and the unverified Linux-MCP first-use scan. Public override
+removal alone is insufficient. Existing known-host input patterns are not
+approved pins. Authentication source and rotation decisions remain unresolved;
+this documentation records the chain without selecting new trust controls.
+
+
 ## Publish source review evidence; acceptance remains open — 2026-12-17 CET
 
 The source review used current full policy ee8db417 and the complete upstream

@@ -177,6 +177,8 @@
       when: infra.usecase_infra_receipt_file is defined
       no_log: true
       block:
+        # nginx validates the complete active configuration before baseline capture.
+        # Justification: ../README.md#deployment-only-infrastructure-reversal.
         - name: Require an applicable prior nginx configuration before recording its reversal
           ansible.builtin.command:
             argv: [nginx, -t]
@@ -326,6 +328,8 @@
     infra: "{{ hostvars['localhost'] }}"
     aap_fqdn: "{{ usecase_target_aap | replace('-', '.', 1) }}.{{ infra.aiops_dns_zone }}"
   handlers:
+    # The installed OS trust extractor applies the selected CA anchor.
+    # Justification: ../README.md#architecture.
     - name: Rebuild the CA trust
       ansible.builtin.command: update-ca-trust extract
       changed_when: true
@@ -494,6 +498,7 @@
     # certbot is the hypervisor's ACME client; no certified module drives it.
     # Without --email/--agree-tos it uses the account AutoDeploy registered
     # and fails if there is none, instead of accepting terms on its own.
+    # Justification: ../README.md#deployment-only-infrastructure-reversal.
     - name: Obtain the Let's Encrypt certificates
       ansible.builtin.command:
         argv:
@@ -521,6 +526,7 @@
     # the test, its config is already written, so no later run would notify a
     # handler again and nginx would keep the old config. The reload is
     # graceful, so repeating it is safe (not idempotent on purpose).
+    # Justification: ../README.md#website-updates.
     - name: Check the nginx configuration
       ansible.builtin.command:
         argv: [nginx, -t]

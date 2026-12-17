@@ -23,6 +23,8 @@
         state: absent
 
     # removes: a second press is a no-op, not an error.
+    # An atomic move preserves the owned content for the recovery job.
+    # Justification: ../README.md#website-updates.
     - name: Move the page content aside
       ansible.builtin.command:
         argv: [mv, "{{ website_root }}/content.html", "{{ website_root }}/content.html.disabled"]

@@ -54,6 +54,8 @@
         remote_src: true
         creates: "{{ infra.aiops_infra_image_dir }}/{{ appliance.qcow2 }}"
 
+    # Read existing domain names through the installed libvirt client.
+    # Justification: ../README.md#zabbix-appliance-administration.
     - name: List the defined VMs
       ansible.builtin.command:
         argv: [virsh, list, --all, --name]
@@ -138,6 +140,8 @@
   tasks:
     # First try the final login. Keep the vendor root password until the
     # shared key and sudo work, so an interrupted bootstrap can be retried.
+    # Raw probes work with the vendor appliance Python; no package is added.
+    # Justification: ../README.md#zabbix-appliance-administration.
     - name: Try the configured automation login with sudo
       ansible.builtin.raw: id -u
       register: zabbix_automation_probe
@@ -165,6 +169,8 @@
         ansible_password: "{{ infra.vaulted_aiops_zabbix_bootstrap_password if zabbix_bootstrap_required else none }}"
         ansible_ssh_password_mechanism: ssh_askpass
       block:
+        # The vendor Python cannot run the selected native account module.
+        # Justification: ../README.md#zabbix-appliance-administration.
         - name: Create the shared AutoDeploy account when absent
           ansible.builtin.raw: |
             set -eu
@@ -175,6 +181,8 @@
           register: zabbix_account_setup
           changed_when: "'AIOPS_ACCOUNT_CHANGED' in zabbix_account_setup.stdout"
 
+        # The vendor Python cannot run the selected native file/key modules.
+        # Justification: ../README.md#zabbix-appliance-administration.
         - name: Install the current shared AutoDeploy public keys
           ansible.builtin.raw: |
             set -eu
@@ -201,6 +209,8 @@
 
         # Reuse the current shared-account policy from AutoDeploy's
         # rhel_vm role, as explicitly selected by the user.
+        # Use existing appliance tools; validate the already approved sudo rule.
+        # Justification: ../README.md#zabbix-appliance-administration.
         - name: Grant the existing shared-account sudo privileges
           ansible.builtin.raw: |
             set -eu
@@ -221,6 +231,8 @@
     - name: Close the setup connection
       ansible.builtin.meta: reset_connection
 
+    # Verify the shared login with raw before changing the root credential.
+    # Justification: ../README.md#zabbix-appliance-administration.
     - name: Verify the shared key login with sudo
       ansible.builtin.raw: id -u
       register: zabbix_automation_verified
@@ -239,6 +251,8 @@
 
     # Stable Vault hash: no rerandomization and no change on the next run.
     # This task runs as the shared account with sudo, outside root-login vars.
+    # The vendor Python requires native tools to apply the stable saved hash.
+    # Justification: ../README.md#zabbix-appliance-administration.
     - name: Replace the vendor root password with the stable vaulted hash
       ansible.builtin.raw: |
         set -eu

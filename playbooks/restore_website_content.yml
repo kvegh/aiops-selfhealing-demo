@@ -12,6 +12,8 @@
   gather_facts: false
   become: true
   tasks:
+    # An atomic move restores the owned copy without a copy/delete interval.
+    # Justification: ../README.md#website-updates.
     - name: Move the aside copy back
       ansible.builtin.command:
         argv: [mv, "{{ website_root }}/content.html.disabled", "{{ website_root }}/content.html"]
@@ -27,6 +29,8 @@
         setype: httpd_sys_content_t
         force: false
 
+    # curl --resolve tests the local route with the public SNI and certificate.
+    # Justification: ../README.md#website-updates.
     - name: Check that nginx serves the page again
       ansible.builtin.command:
         argv:

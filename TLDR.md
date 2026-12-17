@@ -1,6 +1,6 @@
 # AIOps quick overview
 
-Source **2.9.1** targets the existing one-AAP demo design. Pair current private
+Source **2.9.2** targets the existing one-AAP demo design. Pair current private
 0.16.0 configuration with matching Base optional saved-MAC support. See the
 [README](README.md) for credentials, procedures and verification limits.
 

@@ -132,6 +132,8 @@
             dest: "{{ aiops_input_scratch.path }}/context.json"
             mode: "0600"
 
+        # A native child loads downloaded inputs and permits outer always cleanup.
+        # Justification: ../README.md#current-base-integration.
         - name: Run the existing infrastructure playbook in its owning inventory
           ansible.builtin.command:
             expand_argument_vars: false

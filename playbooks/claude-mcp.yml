@@ -58,6 +58,7 @@
       register: claude_user
 
     # Keeps the user runtime directory alive without a login session.
+    # Justification: ../README.md#architecture.
     - name: Enable lingering for the agent account
       ansible.builtin.command: loginctl enable-linger {{ claude_agent_user }}
       args:
@@ -117,6 +118,8 @@
       no_log: true
 
     # linux-mcp: the container sees claude_ssh_dir as its ~/.ssh.
+    # Keep the existing key path; creates prevents unintended regeneration.
+    # Justification: ../README.md#architecture.
     - name: Create the linux-mcp SSH key
       ansible.builtin.command: ssh-keygen -q -t ed25519 -N '' -C linux-mcp -f {{ claude_ssh_dir }}/id_ed25519
       args:
@@ -143,6 +146,7 @@
       delegate_to: "{{ linux_mcp_target }}"
 
     # Trust on first use: the target is a fresh VM of this deployment.
+    # Justification: ../README.md#architecture.
     - name: Read the target's host key
       ansible.builtin.command: ssh-keyscan -t ed25519 {{ hostvars[linux_mcp_target].ansible_host }}
       register: claude_target_hostkey
@@ -229,6 +233,7 @@
       no_log: true
 
     # Handshake with all three servers, no model call.
+    # Justification: ../README.md#architecture.
     - name: Check the MCP servers
       ansible.builtin.command: /usr/local/bin/claude mcp list
       args:

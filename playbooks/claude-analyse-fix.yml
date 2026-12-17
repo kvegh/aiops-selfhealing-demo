@@ -43,6 +43,8 @@
         database: passwd
         key: "{{ claude_agent_user }}"
 
+    # The native CLI retains the configured session and structured process result.
+    # Justification: ../README.md#claude-process-result-check.
     - name: Run Claude
       ansible.builtin.command:
         argv:

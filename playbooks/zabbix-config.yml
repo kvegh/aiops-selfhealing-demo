@@ -131,6 +131,7 @@
 
     # The shipped Zabbix EDA media type sends no credentials, so a custom
     # webhook posts to the Basic-auth Event Stream.
+    # Justification: ../README.md#architecture.
     - name: Create the webhook media type to the Event Stream
       community.zabbix.zabbix_mediatype:
         name: AIOps Event Stream

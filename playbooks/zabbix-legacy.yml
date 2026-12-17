@@ -92,6 +92,7 @@
     # /root/.config/rclone/rclone.conf, written there by that stage with the
     # Drive remote; nothing of it is copied here. An existing file is not
     # downloaded again; a broken one is caught by the checksum check below.
+    # Justification: ../README.md#temporary.
     - name: Download the legacy image
       ansible.builtin.command:
         argv:
@@ -124,6 +125,7 @@
           by hand and run this playbook again; a rerun skips files that exist.
 
     # No module manages libvirt network filters; virsh is the baseline.
+    # Justification: ../README.md#temporary.
     - name: Read the HTTPS block filter
       ansible.builtin.command:
         argv: [virsh, nwfilter-dumpxml, "{{ vm.filter }}"]
@@ -132,6 +134,7 @@
       failed_when: false
 
     # direction out = traffic sent by the VM; the internal network is IPv4.
+    # Justification: ../README.md#temporary.
     - name: Define the HTTPS block filter
       ansible.builtin.command:
         argv: [virsh, nwfilter-define, /dev/stdin]
@@ -145,6 +148,7 @@
       changed_when: true
 
     # No module creates an overlay image.
+    # Justification: ../README.md#temporary.
     - name: Create the overlay disk on the legacy image
       ansible.builtin.command:
         argv: [qemu-img, create, -f, qcow2, -F, qcow2, -b, "{{ vm.image.dest }}", "{{ vm.disk }}"]
@@ -152,6 +156,7 @@
 
     # The copy's NIC config is bound to its old MAC: DHCP on eth0 instead,
     # and a fresh machine-id. No module edits a disk image offline.
+    # Justification: ../README.md#temporary.
     - name: Prepare the overlay for its first boot
       ansible.builtin.command:
         argv:

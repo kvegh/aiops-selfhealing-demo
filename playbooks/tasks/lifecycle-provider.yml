@@ -1,6 +1,7 @@
 ---
 # The selected virt modules use qemu:///system but expose no host UUID read.
 # Reuse the installed virsh client and parse its native capabilities document.
+# Justification: ../../README.md#deployment-only-infrastructure-reversal.
 - name: Read the actual selected libvirt provider capabilities
   ansible.builtin.command:
     argv: [virsh, --connect, 'qemu:///system', capabilities]

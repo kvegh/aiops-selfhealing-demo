@@ -19,6 +19,8 @@
         path: "{{ website_root }}/.enabled"
       register: website_enabled
 
+    # curl --resolve keeps local routing, public SNI and certificate checks.
+    # Justification: ../README.md#website-updates.
     - name: Check that the website is healthy
       ansible.builtin.command:
         argv:

@@ -159,6 +159,8 @@
   loop: "{{ aiops_lifecycle_certificate_nginx_files.results | default([]) }}"
   when: aiops_lifecycle_expected_phase in ['preflight', 'after_retire']
 
+# The existing Certbot client owns this exact guarded lineage operation.
+# Justification: ../../README.md#deployment-only-infrastructure-reversal.
 - name: Remove only an unchanged deployment-created certificate lineage
   ansible.builtin.command:
     argv: [certbot, delete, '--cert-name', "{{ aiops_lifecycle_effect.identity }}", '--non-interactive']

@@ -1,5 +1,7 @@
 // Zabbix webhook: posts one problem/recovery event to an AAP Event Stream.
 // Credentials go only into the Authorization header, never into the payload.
+// The shipped media type lacks this authenticated-header behavior.
+// Justification: ../../README.md#architecture.
 var parameters = JSON.parse(value);
 var request = new HttpRequest();
 request.addHeader('Authorization: Basic ' + btoa(parameters.username + ':' + parameters.password));

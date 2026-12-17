@@ -33,15 +33,30 @@ manual was substituted. Full current target-specific EE/security procedures and
 a selected CIS product/version/profile/control list remain pending. The online
 Secure PDF was reachable directly; its relevant full assessment is not claimed.
 
+Source 2.9.2 is a comment/documentation maintenance patch. It links the existing
+capability reasons at the webhook and command/raw execution points. YAML parsing
+and comment-stripped webhook comparison verify that all fourteen changed YAML
+files and the webhook retain the 2.9.1 executable behavior. All 35 command/raw
+execution sites have a resolving local rationale link. No new tests or runtime
+checks were added or repeated for comments. It does not resolve any runtime/tool/trust/test gate.
+
 ## Actual findings and dispositions
 
 | Finding | Evidence and consequence | Disposition |
 | --- | --- | --- |
 | Nonzero Claude process could pass | `playbooks/claude-analyse-fix.yml`, Run Claude and final assertion: `failed_when: false` retained output, but the final guard omitted `rc`. A native fixture reproduced success for exits 1 and 124 with non-error JSON and recovered trigger. | **fixed** in `ebc18e7`: require zero exit after existing report/recovery steps. No model or live incident was used to establish this source defect. |
-| Infrastructure aliases disable SSH host-key verification | `playbooks/aap-infra.yml`, Add the hypervisor / Add the RHEL VMs, explicitly set StrictHostKeyChecking=no and discard known-host records. Vendor appliance bootstrap uses native policy instead. | **unresolved** security disposition. Existing behavior was preserved. An authenticated trusted-key source or bounded existing-policy exception must be established before changing it; do not silently add a trust service/global setting. No interception incident is claimed. |
-| Some supporting execution points lack a linked rationale | Webhook header and several existing command/raw call sites explain intent but do not all link the relevant README section. | **unresolved**, low-cost documentation follow-up; the substantive capability rationale below does not pretend the source comments already comply. |
+| SSH trust chain lacks established authenticated pins | `playbooks/aap-infra.yml`, Add the hypervisor / Add the RHEL VMs, retain the bypass introduced in `73583dc`. The owning private host definitions and shared Base VM connection data also contain bypass policy. Linux MCP uses an unverified ssh-keyscan first-use read in `claude-mcp.yml`. | **unresolved** security disposition. Removing public overrides alone does not repair the chain. Existing Setup known-host inputs demonstrate a pattern, not approved pins. Authentication source and rotation decisions remain unresolved; no trust/credential/global setting is changed and no interception incident is claimed. |
+| Some supporting execution points lack a linked rationale | Webhook header and several existing command/raw call sites explain intent but do not all link the relevant README section. | **fixed** by source 2.9.2 for the webhook header/caller and all 35 existing command/raw task sites. Existing suitable links were retained; new links resolve to the relevant README capability sections. Parsed automation is unchanged; this is not formal acceptance. |
 | No separate quick overview | No TLDR existed in tracked source. | **fixed** by this documentation delivery; linked from README. |
 | No published process overview | No tracked GitHub Pages overview or deployment procedure exists. | **unresolved** documentation requirement. A new site/pipeline is not selected by this review. A repository diagram helps source reading but does not establish Pages publication. |
+
+The separate read-only trust assessment (`bead-wd-ocjb.4`) traced both public
+and protected owner-side connection sources. Vendor appliance bootstrap retains
+native policy, while the other aliases and Linux-MCP scan need end-to-end trust
+assessment. Existing known-host input patterns do not prove approved
+fingerprints. A bounded pin approach does not inherently need a new CA or
+service, but no authenticated pin source, replacement or rotation rule was
+selected. This comment/link patch leaves the entire trust chain unchanged.
 
 Do not treat missing tooling, an unavailable collection, or an untested scenario
 as an observed application defect. The former missing prerequisite/old owner
@@ -118,12 +133,12 @@ code. This does not claim that syntax parsing establishes test correctness.
 | Two-space indentation; indented lists; long-expression folding; list-form long AND conditions | pass in changed files. Full lint cannot complete until collections are available; no whole-source style pass claimed. |
 | Role syntax checks | justified not applicable for absent roles; whole-play syntax coverage is unresolved where community content is unavailable. |
 | YAML task arguments rather than key=value; true/false booleans; positive boolean names | pass in changed calls; existing command free-form strings are module interfaces, not key=value task syntax. Full lint remains incomplete. |
-| Routine task names instead of redundant comments; brief comments for non-obvious intent | accepted deviation where the authoritative review policy requires short reason/goal/solution comments, even when CoP prefers fewer comments. Missing links remain recorded. |
+| Routine task names instead of redundant comments; brief comments for non-obvious intent | accepted deviation where the authoritative review policy requires short reason/goal/solution comments, even when CoP prefers fewer comments. The scoped webhook/command/raw rationale links were repaired in 2.9.2; other source dispositions remain as recorded. |
 | Jinja whitespace; .yml; quotation conventions; minimal unnecessary quotes | native lint supports changed source. Double-quoted Jinja and existing mixed separators are accepted stable conventions; mass reformatting costs review effort without a demonstrated defect. |
 | Use JSON only for generated/structured data; split distinct long templates; prefer filters for complex data transformation | pass for `to_nice_json` configuration output and bounded native filters. Existing lifecycle data expressions remain complex but isolated, guarded and source-tested; no new custom filter is justified merely by line count. XML cases still lack lxml. |
 | Preserve literal template-like text with unsafe/quoting | no literal-template defect established; use actual core 2.20 trust semantics, not an obsolete blanket workaround. Python source fixtures deliberately tag source templates. |
 | FQCN for modules/plugins | pass for changed runtime; full discovery unresolved. Temporary fake test collection is explicitly test-only. |
-| Idempotence; lazy evaluation; dedicated module before command/shell; justified command comments | saved guests reused and imported state checked; actual repeat unresolved. Specific non-native capability gaps are below. Missing linked comments remain unresolved, not a false pass. |
+| Idempotence; lazy evaluation; dedicated module before command/shell; justified command comments | saved guests reused and imported state checked; actual repeat unresolved. Specific non-native capability gaps are below. The scoped command/raw links are repaired in 2.9.2; actual full lint/live gates remain unresolved. |
 | Cast bare when booleans; split complex task files; use bracket access where keys collide | native lint supports changed conditions; existing clear dot access to fixed non-colliding keys retained as accepted deviation. No global access-style rewrite. |
 | Avoid meta end_play | no end_play identified in active caller; reset_connection in appliance bootstrap serves a different purpose. |
 | End-position dynamic task text; avoid variable play names and loop-variable task names | pass for changed source/static names and loop labels. Full lint remains incomplete. |
@@ -166,11 +181,11 @@ runtime transport or replacement controller implementation.
 
 | Locations and actual caller | Purpose, input/output, effects and context | Certified/native alternative and disposition; necessity 1–10 |
 | --- | --- | --- |
-| `playbooks/files/zabbix-event-stream.js` ← zabbix-config webhook media type | Parse monitoring fields; HTTP POST with Basic header; fail on non-2xx; runs inside Zabbix, not on the EE. No credential in event payload. | Retain, 8: shipped EDA media type lacks this authenticated-header behavior in the documented project baseline. Native AAP/EDA collections manage objects but do not execute inside Zabbix's webhook engine. Verify current vendor template/real delivery during acceptance. Header rationale link incomplete. |
+| `playbooks/files/zabbix-event-stream.js` ← zabbix-config webhook media type | Parse monitoring fields; HTTP POST with Basic header; fail on non-2xx; runs inside Zabbix, not on the EE. No credential in event payload. | Retain, 8: shipped EDA media type lacks this authenticated-header behavior in the documented project baseline. Native AAP/EDA collections manage objects but do not execute inside Zabbix's webhook engine. Verify current vendor template/real delivery during acceptance. Header and Ansible caller now link the existing README rationale (2.9.2). |
 | `web/index.html.j2` script ← aap-infra/demo_website template | Browser polling, nonce/disarmed state, HTTP request, race/cache feedback and DOM transitions. No browser credential; nginx owns upstream key. | Retain, 9: Ansible cannot implement browser event handling. Existing JS/native deployed-round tests cover distinct boundaries. It renders same-origin owned content; no claim of an observed injection issue. |
 | `web/content.html.j2`, `web/disabled.html.j2` and nginx templates | Generated static browser content/edge routing; server-side nonce, POST/size/rate gates, verified upstream TLS and protected auth include. | Retain, 8: native template deployment; no runtime Python helper. Changing UI content only to satisfy role layout has no value. |
 | `claude-analyse-fix.yml` Run Claude | Native timeout/CLI argv; alarm-only input; session JSON/output then AAP job/recovery observations. Existing permissions/model unchanged. | Retain CLI, 8: no selected certified module provides the native persisted agent/session interface. Fixed exit guard; official CLI procedure defines process result contract. |
-| `claude-mcp.yml` loginctl, ssh-keygen, ssh-keyscan, claude mcp list | Bounded OS/account/SSH and MCP handshake commands; key generation uses creates; discovery reads target host key; probe expects three servers. | Retain pending bounded validation, 7: linger/discovery/CLI handshake lack equivalent selected module behavior. builtin user key generation could replace ssh-keygen, but would need exact custom key-location/account behavior tests; no runtime defect established, so no gratuitous migration. TOFU and diagnostic output need actual trust/RBAC assessment. |
+| `claude-mcp.yml` loginctl, ssh-keygen, ssh-keyscan, claude mcp list | Bounded OS/account/SSH and MCP handshake commands; key generation uses creates; discovery reads a target host key without independent authentication; probe expects three servers. | Retain pending bounded validation, 7: linger/discovery/CLI handshake lack equivalent selected module behavior. builtin user key generation could replace ssh-keygen, but would need exact custom key-location/account behavior tests; no runtime defect established, so no gratuitous migration. TOFU and diagnostic output need actual trust/RBAC assessment. |
 | `claude-*.json.j2`, `zabbix-mcp.toml.j2`, `files/CLAUDE.md` | Generate mode-0600 agent/MCP settings and operational rules; rootless containers/read-only mounts/diagnostic-only servers; allow existing AAP remediation launches. | Retain, 9: configuration, not a custom policy engine. Native serialization/template modules suffice. Actual permission enforcement and safe remediation choice remain live-test obligations. |
 | `deploy-zabbix-appliance.yml` raw probe/account/key/sudo/root-hash blocks | Native shell on vendor Python3.6 appliance: quoted inputs, compare-before-install, visudo, shared-login verification before root rotation; stable Vault hash. Side effects limited to already approved appliance administration. | Retain, 8: selected core2.20 modules require newer target Python; replacing vendor Python/package stack is outside this scope. Builtin user/file/authorized_key would otherwise fit. Eight source bootstrap cases exist; real login/repeat still unverified in this review. |
 | `deploy-infrastructure.yml` child argv | Existing credentials obtain two private checkouts; source owner/target/tag checks; native inventory + Vault/context; no nested output; always cleans exact scratch, including SSH key. | Retain, 8: static import_playbook parses before downloads and cannot provide whole-play always cleanup. Builtin command argv is enough; no generic helper needed. Eleven native cases passed. |
@@ -332,7 +347,7 @@ replace only a few Zabbix functions must demonstrate a net benefit while the
 remaining community API surface still exists. Do not copy upstream collections
 or introduce a helper framework to make a source checklist appear complete.
 
-Complete missing inline rationale links as a small documentation batch. Keep
+The scoped webhook and command/raw rationale-link batch is complete in 2.9.2. Keep
 stable naming and working app code. A full Pages/pipeline setup needs a concrete
 owner decision; a small source diagram/overview is the simplest discussion aid.
 APME deployment, missing local dependencies and actual target security/runtime

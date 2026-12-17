@@ -1,6 +1,7 @@
 # AIOps self-healing demo
 
-Source **2.9.1** adapts infrastructure deployment to current shared Base jobs
+Source **2.9.2** adds linked rationale comments without changing executable
+behavior. The existing infrastructure adaptation uses current shared Base jobs
 and a target-local prerequisite. Pair it with private **0.16.0** and Base
 **1.14.0** or later with optional saved-MAC support. Source checks are described
 below. Current-Base deployment and combined removal acceptance remain unverified.
@@ -245,14 +246,14 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired current source versions: public **2.9.1**, private **0.16.0**. The private label/configuration baseline is unchanged by the receipt implementation.
+Paired current source versions: public **2.9.2**, private **0.16.0**. The private label/configuration baseline is unchanged by the receipt implementation.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
 for the approved scope and verification limits.
 
 
-Version **2.9.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.9.2** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -391,6 +392,14 @@ This preserves the existing provider, model, credentials and MCP permissions.
 It prepares a fresh guest; it does not migrate an existing profile or sessions.
 CCNG's source project and `command_center_revision` must both select `main`;
 the retired `2.0.0-beta` branch is unavailable.
+
+Existing command boundaries preserve that layout: `loginctl` enables the account's
+runtime directory, `ssh-keygen` retains its guarded custom key path,
+`ssh-keyscan` implements the documented first-use read, and `claude mcp list`
+checks the native three-server handshake. The CLI run preserves the configured
+agent session and structured result. No certified agent module supplies that
+selected interface. Native user key generation is a possible separate cleanup;
+this comment/link patch does not change key handling or SSH trust policy.
 
 Offline layout regressions run with the project's core 2.20 execution environment:
 `python3 -m unittest discover -s tests -p test_claude_layout.py -v`.
@@ -575,6 +584,11 @@ credentials with `no_log`, and do not override the native SSH host-key policy.
 See the [core support matrix](https://docs.ansible.com/projects/ansible-core/2.20/reference_appendices/release_and_maintenance.html#ansible-core-support-matrix)
 and [raw module documentation](https://docs.ansible.com/projects/ansible-core/2.20/collections/ansible/builtin/raw_module.html).
 
+Its existing domain-name read uses the installed `virsh` client without changing
+provider state. `community.libvirt.virt` can also list domains; replacing this
+read is a separate simplification candidate, not an asserted module capability
+gap. This documentation patch does not alter that query or appliance behavior.
+
 Run the bootstrap regression checks inside the existing Ansible 2.20 execution
 environment from the repository root:
 
@@ -625,6 +639,14 @@ certificate or other frontend provisioning. Host inputs are `website_hostname`,
 `website_root`, `https_port`, `website_panic_rate` and `website_panic_burst`.
 The optional `website_vhost_file` retains an existing vhost filename on upgrade;
 its default is `/etc/nginx/conf.d/<website_hostname>.conf`.
+
+The fault/recovery commands use guarded atomic moves of owned content; a
+copy/delete sequence has different partial-failure behavior. Their local
+`curl --resolve` probes retain the public hostname/SNI and real certificate
+validation while connecting to loopback. Native `uri` does not expose that exact
+resolve override. `nginx -t` validates the complete active configuration before
+the existing graceful reload, including configuration written by an earlier
+failed run. These commands do not introduce a separate runtime helper.
 
 `.enabled` records whether the presenter enabled the website. `.armed` is the
 short-lived nonce for one audience round. Disable removes both; nginx rejects
@@ -801,6 +823,13 @@ Full list with reasons: [`design_decisions_history.md`](design_decisions_history
   `aap-infra/zabbix.yml`): the legacy production copy of Zabbix as
   reference for writing the Zabbix CaC, internal network only, outgoing 443
   blocked. Delete both once the Zabbix CaC is verified.
+
+The excluded legacy playbook retains its existing `rclone` download, `virsh`
+network-filter operations, `qemu-img` overlay creation and `virt-customize`
+offline preparation. Its source comments explain their guards and original
+capability choices. Links to this section preserve the manual-only boundary;
+they do not verify those historical choices against the current Base runtime
+or authorize revival, image changes or deletion.
 
 Open items: [`TODO.md`](TODO.md). Deferred frontend user management, named-AAP
 frontend retirement and presenter extras remain self-contained there after the

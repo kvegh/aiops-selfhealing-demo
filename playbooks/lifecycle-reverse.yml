@@ -25,6 +25,8 @@
       vars:
         aiops_lifecycle_restore: "{{ aiops_lifecycle_expected_phase == 'before_retire' }}"
         aiops_lifecycle_verify: "{{ aiops_lifecycle_expected_phase in ['after_retire', 'verify'] }}"
+    # Run the OS trust extractor only for the recorded CA reversal.
+    # Justification: ../README.md#deployment-only-infrastructure-reversal.
     - name: Rebuild trust only after reversing the selected CA anchor
       ansible.builtin.command: update-ca-trust extract
       when: aiops_lifecycle_expected_phase == 'before_retire'
@@ -58,6 +60,8 @@
       loop_control:
         loop_var: aiops_lifecycle_effect
 
+    # nginx validates the complete restored configuration before reload.
+    # Justification: ../README.md#deployment-only-infrastructure-reversal.
     - name: Validate nginx after the selected configuration reversal
       ansible.builtin.command:
         argv: [nginx, -t]
