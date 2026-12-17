@@ -5,6 +5,10 @@ and a target-local prerequisite. Pair it with private **0.16.0** and Base
 **1.14.0** or later with optional saved-MAC support. Source checks are described
 below. Current-Base deployment and combined removal acceptance remain unverified.
 
+The process-result correction is implementation
+`ebc18e7b86ba66ae0e46a42ba810fcac9eaf86ac`; fresh SSH readback verified its
+publication on owning `main`. It has local boundary-test evidence only.
+
 Base integration implementation `49109f827562f391524bcda6f26a4a578800332a` is published on
 owning `main`; fresh SSH remote readback verified its containment through
 `3bcf4ad647ab23f45a59166dc17e13bad92d2ca6`. This is source delivery only.
@@ -43,6 +47,10 @@ and client dependency; native XML tasks parse its `/capabilities/host/uuid`.
 No connection alias, credential value or source-route argument enters VM
 registry identity. Earlier references are retained across repeated/tagged runs.
 
+
+Quick overview: [TLDR.md](TLDR.md). Current [source review evidence](docs/review-evidence-2026-12-17.md)
+is incomplete and includes the proposed acceptance scope; it is not a successful
+formal review report.
 
 ## Claude process result check
 

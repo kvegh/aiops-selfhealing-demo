@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Publish source review evidence; acceptance remains open — 2026-12-17 CET
+
+The source review used current full policy ee8db417 and the complete upstream
+CoP guide fb5fcd6, checked against upstream. Its thirteen areas, directive-level
+source dispositions, all supporting-code categories, certified/native alternatives,
+actual local check outcomes and incomplete gates are recorded in
+`docs/review-evidence-2026-12-17.md`. This is a draft evidence record, not a
+Code_Review success report. A separate linked TLDR now supplies the required
+quick overview. No Pages site or new pipeline/component was selected.
+
+A reproduced process-exit guard defect was fixed by published implementation
+`ebc18e7b86ba66ae0e46a42ba810fcac9eaf86ac` (2.9.1). Four focused Claude layout/
+result methods passed, including five native failure-boundary cases; strict
+production lint passed the changed runtime file. Fresh SSH remote readback
+verified that exact commit on main. The new executable revision requires the
+complete review/functional cycle before acceptance; source publication is not
+live qualification.
+
+The broader strict lint attempt cannot resolve locally absent community.zabbix
+modules. APME/backends, selected immutable EE runtime, lxml/XML methods, security
+control evidence and final full AAP functionality remain incomplete. The
+existing infrastructure SSH trust override is an explicit unresolved security
+disposition, not silently fixed or waived. Existing model/login/permissions,
+protected identities, appliance administration, receipt/lifecycle and CloudCLI
+holds remain. Numeric capacity evidence stays private. No live AIOps job,
+installation, decryption or security-setting change was performed.
+
+
 ## Require successful Claude process completion — 2026-12-17 CET
 
 Source review found that the analysis command deliberately retained nonzero
