@@ -1,11 +1,11 @@
 # AIOps self-healing demo
 
-Source **2.9.0** adapts infrastructure deployment to current shared Base jobs
+Source **2.9.1** adapts infrastructure deployment to current shared Base jobs
 and a target-local prerequisite. Pair it with private **0.16.0** and Base
 **1.14.0** or later with optional saved-MAC support. Source checks are described
 below. Current-Base deployment and combined removal acceptance remain unverified.
 
-Implementation `49109f827562f391524bcda6f26a4a578800332a` is published on
+Base integration implementation `49109f827562f391524bcda6f26a4a578800332a` is published on
 owning `main`; fresh SSH remote readback verified its containment through
 `3bcf4ad647ab23f45a59166dc17e13bad92d2ca6`. This is source delivery only.
 
@@ -43,6 +43,24 @@ and client dependency; native XML tasks parse its `/capabilities/host/uuid`.
 No connection alias, credential value or source-route argument enters VM
 registry identity. Earlier references are retained across repeated/tagged runs.
 
+
+## Claude process result check
+
+Version 2.9.1 requires a successful CLI exit, a non-error JSON result and verified
+Zabbix recovery before the analysis job can pass. Reporting and recovery context
+still appear before the final guard. The official
+[Claude Code CLI procedure](https://code.claude.com/docs/en/headless#basic-usage)
+defines zero as success and nonzero as failure. The private source declares
+Claude Code 2.1.331; the installed target binary remains unverified here.
+The existing timeout wrapper also returns nonzero on timeout.
+
+Run `python3 -m unittest discover -s tests -p test_claude_layout.py -v` in the
+existing core 2.20 environment. One native boundary regression checks five
+combinations of process exit, JSON error and monitoring recovery. It executes
+a harmless local process in place of Claude and uses the actual result parser
+and final assertion. It calls no model, MCP server or AAP API. The regression
+first reproduced the old false success for exit 1 and 124 with otherwise
+successful fields. Live agent recovery remains a separate acceptance check.
 
 ## Current Base integration
 
@@ -219,14 +237,14 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired current source versions: public **2.9.0**, private **0.16.0**. The private label/configuration baseline is unchanged by the receipt implementation.
+Paired current source versions: public **2.9.1**, private **0.16.0**. The private label/configuration baseline is unchanged by the receipt implementation.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
 for the approved scope and verification limits.
 
 
-Version **2.9.0** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+Version **2.9.1** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:

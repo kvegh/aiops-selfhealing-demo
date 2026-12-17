@@ -5,7 +5,12 @@ No Claude process, login, MCP endpoint or deployed host is contacted.
 Supporting-code purpose: README.md#architecture.
 """
 
+import copy
+import os
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 import yaml
@@ -94,6 +99,35 @@ class ClaudeLayoutTests(unittest.TestCase):
         self.assertEqual(runtime["become_user"], preflight["become_user"])
         self.assertTrue(self.setup_task("Write the MCP server definitions")["no_log"])
         self.assertTrue(self.setup_task("Install the Google credentials for Vertex AI")["no_log"])
+
+    def test_native_final_guard_requires_process_success_and_verified_recovery(self):
+        # Execute the real register/parser/final guard with a harmless local
+        # process. No Claude binary, model, credential or API is contacted.
+        # Justification: ../README.md#claude-process-result-check.
+        native_run = next(task for task in self.runtime["tasks"] if task["name"] == "Run Claude")
+        parser = next(task for task in self.runtime["tasks"] if task["name"] == "Read Claude's result")
+        guard = next(task for task in self.runtime["tasks"] if task["name"] == "Require a successful run and the recovery")
+        with tempfile.TemporaryDirectory(prefix="aiops-claude-result-") as temporary:
+            work = Path(temporary)
+            cases = [(0, False, '0', True), (1, False, '0', False),
+                     (124, False, '0', False), (0, True, '0', False), (0, False, '1', False)]
+            for code, is_error, recovery, expected in cases:
+                with self.subTest(code=code, is_error=is_error, recovery=recovery):
+                    run = copy.deepcopy(native_run)
+                    run['ansible.builtin.command'] = {'argv': [sys.executable, '-c',
+                        'import json,sys; print(json.dumps(' + repr({'is_error': is_error}) + ')); sys.exit(' + str(code) + ')']}
+                    for key in ['become', 'become_user', 'environment']:
+                        run.pop(key, None)
+                    fixture = [{'name': 'Check native process result admission', 'hosts': 'localhost',
+                                'connection': 'local', 'gather_facts': False,
+                                'vars': {'claude_trigger': {'json': {'result': [{'value': recovery}]}}},
+                                'tasks': [run, copy.deepcopy(parser), copy.deepcopy(guard)]}]
+                    path = work / 'fixture.yml'
+                    path.write_text(yaml.safe_dump(fixture, sort_keys=False))
+                    result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(path)],
+                        env={**os.environ, 'ANSIBLE_LOCAL_TEMP': str(work / 'ansible-tmp'), 'ANSIBLE_NOCOLOR': '1'},
+                        capture_output=True, text=True, timeout=30, check=False)
+                    self.assertEqual(result.returncode == 0, expected, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

@@ -130,6 +130,9 @@
     - name: Require a successful run and the recovery
       ansible.builtin.assert:
         that:
+          # Keep reports/recovery context above, then reject CLI or timeout
+          # failure too. Justification: ../README.md#claude-process-result-check.
+          - claude_run.rc == 0
           - not claude_result.is_error | default(true)
           - claude_trigger.json.result[0].value | default('1') == '0'
         fail_msg: Claude reported an error or the alarm did not recover; see the report above and the session in CCNG.

@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Require successful Claude process completion — 2026-12-17 CET
+
+Source review found that the analysis command deliberately retained nonzero
+process results for reporting, but its final guard checked only JSON is_error
+and Zabbix recovery. A safe native regression reproduced successful AAP-task
+completion for process exits 1 and 124 with otherwise successful fields.
+This was a confirmed local admission defect, not an observed live incident.
+
+The primary agent authorized the bounded correction within the user's existing
+review/rewrite request. Current official Claude Code headless documentation
+states zero is success and nonzero indicates failure. Private source declares
+CLI 2.1.331; the installed target binary remains unverified. Keep the existing
+command, session, permissions, reporting and recovery flow. Add only a zero-exit
+condition to the final assertion. No model/API operation or architecture change
+is needed. Version advances from 2.9.0 to patch 2.9.1.
+
+One native failure-boundary regression executes the actual parser and final
+guard after a harmless local command replaces Claude. It covers successful
+completion, nonzero failure, timeout status, JSON error and unrecovered trigger.
+The four Claude layout/result methods pass in 6.129 seconds, including all five
+boundary combinations. Focused strict lint is recorded with delivery evidence.
+The new executable revision requires a restarted full review before acceptance;
+missing APME, exact target runtime, XML dependency and final full AAP test remain
+open. Implementation commit is recorded after it is known.
+
+
 ## Source publication verified; earlier block resolved — 2026-12-17 CET
 
 This entry supersedes the publication block below. The primary agent inspected
