@@ -1,10 +1,10 @@
 ---
-# Collections of the job templates (installed by the AAP project sync) and of
-# playbooks/aap-infra.yml (installed by the AutoDeploy deployer's infra node).
+# Collections of the job templates and owning infrastructure playbooks,
+# installed by the AAP project sync.
 # Resolved through the target AAP's automation hub; the hub endpoint and its
 # credentials are AAP configuration, not repository content. The versions
 # the base hub does not have are synced by the private CaC
-# (aap-content/hub_requirements/).
+# (usecase-infra/hub_requirements/).
 collections:
   # Certified
   - name: ansible.controller        # website, Claude and test playbooks

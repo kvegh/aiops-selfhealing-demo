@@ -1,8 +1,9 @@
 # AIOps self-healing demo
 
-Source **2.9.2** adds linked rationale comments without changing executable
-behavior. The existing infrastructure adaptation uses current shared Base jobs
-and a target-local prerequisite. Pair it with private **0.16.0** and Base
+Source **2.9.3** corrects Hub staging comments and matched-version documentation
+without changing executable behavior or collection pins. The existing
+infrastructure adaptation uses current shared Base jobs and a target-local
+prerequisite. Pair it with private **0.17.0** and Base
 **1.14.0** or later with optional saved-MAC support. Source checks are described
 below. Current-Base deployment and combined removal acceptance remain unverified.
 
@@ -81,6 +82,13 @@ The use-case deployer applies AIOps `usecase-infra` CaC, then starts and waits f
 **Deploy External Prerequirements: aiops_selfhealing** on the selected AAP. That
 job runs `playbooks/deploy-infrastructure.yml`. Only after infrastructure succeeds
 does the deployer continue with AAP configuration and application content.
+
+Private 0.17.0 places the fourteen existing Hub requirements and their remote/
+repository synchronization definitions in `usecase-infra`, before the first
+prerequisite project sync. Versions and providers are unchanged. This corrects
+source dependency ordering; actual target Hub availability and synchronization
+remain unverified until the authorized deployment is tested.
+
 Website recovery, EDA, alarm-only Claude diagnosis, model/login settings,
 CCNG's owning installer and vendor appliance delivery retain their existing code.
 
@@ -250,7 +258,7 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired current source versions: public **2.9.2**, private **0.16.0**. The private label/configuration baseline is unchanged by the receipt implementation.
+Paired current source versions: public **2.9.3**, private **0.17.0**. The private label/configuration baseline is unchanged by the receipt implementation.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)

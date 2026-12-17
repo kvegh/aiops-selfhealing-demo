@@ -1,11 +1,12 @@
 # AIOps quick overview
 
-Source **2.9.2** targets the existing one-AAP demo design. Pair current private
-0.16.0 configuration with matching Base optional saved-MAC support. See the
+Source **2.9.3** targets the existing one-AAP demo design. Pair current private
+0.17.0 configuration with matching Base optional saved-MAC support. See the
 [README](README.md) for credentials, procedures and verification limits.
 
-1. The Base use-case deployer applies prerequisite CaC and starts the target-local
-   infrastructure job before application content.
+1. Private CaC prepares the existing Hub pins in `usecase-infra` before the
+   prerequisite project sync. The Base deployer then starts target-local
+   infrastructure before application content.
 2. Infrastructure uses shared Base jobs for saved deployment RHEL guests and the
    existing vendor appliance/frontend installer. It excludes TRA initially.
 3. AIOps - Deploy and test later creates/prepares only TRA through the narrow

@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Align public Hub staging references — 2026-12-17 CET
+
+Private AIOps 0.17.0 implementation `5372ec5` and documentation `b6f27b6`
+move the existing fourteen Hub requirements and remote/repository sync
+configuration from aap-content to usecase-infra. The first prerequisite project
+sync can require these pins before application content is deployed. Versions,
+providers, application behavior and protected profile values are unchanged.
+This is a source ordering correction; no actual target Hub failure or successful
+live synchronization is claimed by this documentation.
+
+The primary agent authorized the matching public comment/documentation follow-up.
+Public 2.9.3 corrects collections/requirements.yml to reference
+usecase-infra/hub_requirements and updates README/TLDR/review evidence to the
+published private baseline. Verification confirmed the parsed fourteen-entry
+collection manifest is identical to 2.9.2 (source 91f2a0a); local documentation
+link targets exist and whitespace validation passed. No runtime tests, new dependencies, AAP/model calls, private/NEXT writes
+or trust changes are needed. Formal/runtime/tool/security and live acceptance
+gaps remain open. Verification and implementation ID follow source publication.
+
+
 ## Link existing supporting-code reasons — 2026-12-17 CET
 
 The primary agent authorized only the concrete missing rationale/comment-link

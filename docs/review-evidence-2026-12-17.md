@@ -9,8 +9,12 @@ TRA/AutoDeploy test grants no AIOps deployment authority.
 
 - Public executable correction: `ebc18e7b86ba66ae0e46a42ba810fcac9eaf86ac`, version
   2.9.1. Base integration is `49109f827562f391524bcda6f26a4a578800332a`.
-- Private source baseline: 0.16.0, implementation `af5c5d57ef5f1ccc477cf26ed21e66ea5cd52a2b`,
-  documentation `c06533b`. No decryption or protected profile changes.
+- Current private source: 0.17.0, implementation `5372ec5`, documentation
+  `b6f27b6`. This moves the same fourteen Hub requirements and remote/repository
+  sync definitions into `usecase-infra`, before the first prerequisite project
+  sync. It retains all versions/providers. Earlier 0.16.0 source review baseline
+  was implementation `af5c5d57ef5f1ccc477cf26ed21e66ea5cd52a2b`, docs `c06533b`.
+  No decryption or protected profile changes.
 - [Full review policy](https://github.com/kvegh/Agent_generated_code_review/blob/ee8db41797988d4e9b9fbfdf7c7b66f4dc410a36/README.md):
   `ee8db41797988d4e9b9fbfdf7c7b66f4dc410a36`, freshly checked upstream.
 - [Whole CoP guide](https://github.com/redhat-cop/automation-good-practices/tree/fb5fcd6f03c544909dbad352a352b421c41d7203):
@@ -42,10 +46,16 @@ files and the webhook retain the 2.9.1 executable behavior. All 35 command/raw
 execution sites have a resolving local rationale link. No new tests or runtime
 checks were added or repeated for comments. It does not resolve any runtime/tool/trust/test gate.
 
+Public 2.9.3 updates only the collection-manifest comment and matched private
+version/staging documentation. The parsed fourteen-entry manifest is unchanged.
+The private source-order fix does not clear local missing-collection, APME,
+selected-runtime, SSH trust or full AAP functionality evidence gaps.
+
 ## Actual findings and dispositions
 
 | Finding | Evidence and consequence | Disposition |
 | --- | --- | --- |
+| Hub pins declared after the prerequisite project needed them | Earlier private staging kept the fourteen Hub requirements and remote/repository sync declarations in aap-content, after the infrastructure project could need them. | **fixed in source** by private 0.17.0 (`5372ec5`): declarations now live in usecase-infra with unchanged pins/providers. No current target failure is claimed; target Hub state, actual sync and runtime acceptance remain unverified. |
 | Nonzero Claude process could pass | `playbooks/claude-analyse-fix.yml`, Run Claude and final assertion: `failed_when: false` retained output, but the final guard omitted `rc`. A native fixture reproduced success for exits 1 and 124 with non-error JSON and recovered trigger. | **fixed** in `ebc18e7`: require zero exit after existing report/recovery steps. No model or live incident was used to establish this source defect. |
 | SSH trust chain lacks established authenticated pins | `playbooks/aap-infra.yml`, Add the hypervisor / Add the RHEL VMs, retain the bypass introduced in `73583dc`. The owning private host definitions and shared Base VM connection data also contain bypass policy. Linux MCP uses an unverified ssh-keyscan first-use read in `claude-mcp.yml`. | **unresolved** security disposition. Removing public overrides alone does not repair the chain. Existing Setup known-host inputs demonstrate a pattern, not approved pins. Authentication source and rotation decisions remain unresolved; no trust/credential/global setting is changed and no interception incident is claimed. |
 | Some supporting execution points lack a linked rationale | Webhook header and several existing command/raw call sites explain intent but do not all link the relevant README section. | **fixed** by source 2.9.2 for the webhook header/caller and all 35 existing command/raw task sites. Existing suitable links were retained; new links resolve to the relevant README capability sections. Parsed automation is unchanged; this is not formal acceptance. |
@@ -159,7 +169,7 @@ code. This does not claim that syntax parsing establishes test correctness.
 | Directive | Outcome and evidence |
 | --- | --- |
 | All AAP objects declarative; ordered dispatch; shared vs coupled object grouping | source declarations exist in private filetree. Native deployer order is reused. Owner-approved filetree layout differs from example group_vars/JT bundles; accepted structural deviation avoids moving stable resources. No reconstruction proof yet. |
-| CaC environment scoping; secret lookups/Vault; exact configuration collection version | protected owner/source boundaries are retained. The generic deployer owns its exact pinned CoP dependencies. Current Hub/runtime availability remains unresolved. |
+| CaC environment scoping; secret lookups/Vault; exact configuration collection version | protected owner/source boundaries are retained. The generic deployer owns its exact pinned CoP dependencies. Private 0.17.0 now prepares the existing Hub definitions in the prerequisite stage; actual target Hub/runtime availability remains unresolved. |
 | Repeat CaC/check preview; pipeline application instead of workstation-only deployment | unresolved deployed repeat/check behavior. Normal entry is the existing AAP deployer, not a developer workstation. No new CI installation selected. |
 | One main; short-lived work; suitable version scheme; immutable release tag/promotion; synchronized versions; avoid mutable production refs | one main and SemVer observed. Owner-approved demo uses mutable main and distinct component versions; freeze exact public/private/EE dependencies for acceptance. No production portability/promotion claim. Release tag, hosted protection and promotion evidence remain unresolved. |
 | Main review/CI/no-force protections; breaking-change documentation | standing owner source-publication workflow overrides a mandatory PR-only process; no forced history or protection change. README documents matched Base/private requirements. Hosting controls not independently verified. |
