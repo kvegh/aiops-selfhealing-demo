@@ -33,7 +33,7 @@ manual was substituted. Full current target-specific EE/security procedures and
 a selected CIS product/version/profile/control list remain pending. The online
 Secure PDF was reachable directly; its relevant full assessment is not claimed.
 
-Source 2.9.2 implementation `05bb2560f370d3af7e5e05ac28dd243e008faf6d is a
+Source 2.9.2 implementation `05bb2560f370d3af7e5e05ac28dd243e008faf6d` is a
 published comment/documentation maintenance patch, verified through fresh SSH
 remote main readback. It links the existing
 capability reasons at the webhook and command/raw execution points. YAML parsing
