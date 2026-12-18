@@ -1,0 +1,117 @@
+---
+# Only the API alias is eligible for delegation. Never SSH to the appliance.
+- name: Require the read-only Zabbix API identity and pinned source
+  ansible.builtin.assert:
+    that:
+      - claude_zabbix_host == 'zabbix' and claude_zabbix_host in groups.all
+      - claude_api.ansible_connection in ['httpapi', 'ansible.netcommon.httpapi']
+      - claude_api.ansible_network_os == 'community.zabbix.zabbix'
+      - claude_api.ansible_host == claude_zabbix_host ~ '.' ~ ansible_host.split('.', 1)[1]
+      - claude_api.ansible_zabbix_url_path == ''
+      - claude_api.zabbix_mcp_user | length > 0 and claude_api.zabbix_mcp_user != claude_api.ansible_user
+      - zabbix_mcp_password | length > 0
+      - zabbix_mcp_source.version is match('^[a-f0-9]{40}\Z')
+    quiet: true
+  vars:
+    claude_api: "{{ hostvars[claude_zabbix_host] }}"
+
+- name: Select the API URL from the same Zabbix inventory endpoint
+  ansible.builtin.set_fact:
+    claude_zabbix_url: >-
+      {{ 'https' if claude_api.ansible_httpapi_use_ssl else 'http' }}://{{ claude_api.ansible_host }}{{
+         '' if claude_api.ansible_httpapi_port == default_port else ':' ~ claude_api.ansible_httpapi_port }}
+  vars:
+    claude_api: "{{ hostvars[claude_zabbix_host] }}"
+    default_port: "{{ 443 if claude_api.ansible_httpapi_use_ssl else 80 }}"
+
+- name: Prepare the Zabbix MCP container as the agent
+  become: true
+  become_user: "{{ claude_agent_user }}"
+  block:
+    - name: Create the private Zabbix MCP directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0700'
+      loop:
+        - "{{ claude_home }}/.config/zabbix-mcp"
+        - "{{ claude_home }}/src"
+
+    - name: Check out the pinned Zabbix MCP source
+      ansible.builtin.git:
+        repo: "{{ zabbix_mcp_source.repo }}"
+        version: "{{ zabbix_mcp_source.version }}"
+        dest: "{{ claude_home }}/src/zabbix-mcp-server"
+
+    - name: Build the Zabbix MCP image
+      containers.podman.podman_image:
+        name: localhost/zabbix-mcp-server
+        tag: "{{ zabbix_mcp_source.version }}"
+        path: "{{ claude_home }}/src/zabbix-mcp-server"
+      environment: "{{ claude_env }}"
+
+    - name: Check for an existing read-only token file
+      ansible.builtin.stat:
+        path: "{{ claude_home }}/.config/zabbix-mcp/config.toml"
+        get_checksum: false
+      register: claude_zabbix_file
+
+    - name: Refuse unsafe files or a missing token on a configured server
+      ansible.builtin.assert:
+        that:
+          - >-
+            (not info.exists and 'zabbix' not in claude_servers) or
+            (info.isreg and info.mode == '0600' and info.pw_name == claude_agent_user)
+        quiet: true
+      vars:
+        info: "{{ claude_zabbix_file.stat }}"
+
+    - name: Read the existing token only from the agent's own configuration
+      ansible.builtin.slurp:
+        src: "{{ claude_home }}/.config/zabbix-mcp/config.toml"
+      when: claude_zabbix_file.stat.exists
+      register: claude_zabbix_config
+
+# The read-only account creates its own token. Regenerating it on every
+# repeat would invalidate a working client before its new file was written.
+- name: Generate the Zabbix MCP API token on first setup
+  community.zabbix.zabbix_token:
+    name: aiops-zabbix-mcp
+    username: "{{ hostvars[claude_zabbix_host].zabbix_mcp_user }}"
+    status: true
+    generate_token: true
+  delegate_to: "{{ claude_zabbix_host }}"
+  become: false
+  vars:
+    ansible_connection: ansible.netcommon.httpapi
+    ansible_user: "{{ zabbix_mcp_user }}"
+    ansible_httpapi_pass: "{{ zabbix_mcp_password }}"
+  register: claude_zabbix_token
+  when: not claude_zabbix_file.stat.exists
+  no_log: true
+
+- name: Maintain only the managed read-only Zabbix configuration
+  no_log: true
+  vars:
+    claude_saved_lines: "{{ (claude_zabbix_config.content | b64decode).splitlines() }}"
+    claude_saved_tokens: >-
+      {{ claude_saved_lines | select('match', '^api_token = "[a-f0-9]{64}"$') | list }}
+    claude_zabbix_api_token: >-
+      {{ (claude_saved_tokens[0].split(' = ', 1)[1] | from_json)
+         if claude_zabbix_file.stat.exists else claude_zabbix_token.token }}
+  block:
+    - name: Require an unambiguous token from the same Zabbix endpoint
+      ansible.builtin.assert:
+        that:
+          - claude_saved_tokens | length == 1
+          - ('url = ' ~ (claude_zabbix_url | to_json)) in claude_saved_lines
+        quiet: true
+      when: claude_zabbix_file.stat.exists
+
+    - name: Write the Zabbix MCP configuration
+      ansible.builtin.template:
+        src: templates/zabbix-mcp.toml.j2
+        dest: "{{ claude_home }}/.config/zabbix-mcp/config.toml"
+        mode: '0600'
+      become: true
+      become_user: "{{ claude_agent_user }}"

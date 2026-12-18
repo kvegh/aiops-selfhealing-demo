@@ -1,0 +1,88 @@
+---
+- name: Restrict SSH preparation to the configured demo Linux guest
+  ansible.builtin.assert:
+    that:
+      - linux_mcp_target is match('^[a-z][a-z0-9-]*\Z')
+      - linux_mcp_target in groups.all and linux_mcp_target not in ['tra', 'hypervisor', 'zabbix', claude_zabbix_host]
+      - hostvars[linux_mcp_target].ansible_host == linux_mcp_target ~ '.' ~ ansible_host.split('.', 1)[1]
+      - hostvars[linux_mcp_target].ansible_connection | default('ssh') in ['ssh', 'ansible.builtin.ssh']
+      - linux_mcp_remote_user is match('^[a-z_][a-z0-9_-]*\Z') and linux_mcp_remote_user != 'root'
+      - linux_mcp_remote_user != hostvars[linux_mcp_target].ansible_user
+      - linux_mcp_image is match('^[a-z0-9./_-]+@sha256:[a-f0-9]{64}\Z')
+    quiet: true
+
+- name: Create the private Linux MCP directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0700'
+  become: true
+  become_user: "{{ claude_agent_user }}"
+  loop:
+    - "{{ claude_home }}/.config/linux-mcp"
+    - "{{ claude_ssh_dir }}"
+
+# Keep the existing key and its pinned path across repeat runs.
+# Justification: ../../README.md#architecture.
+- name: Create the linux-mcp SSH key once
+  ansible.builtin.command:
+    argv: [ssh-keygen, -q, -t, ed25519, -N, '', -C, linux-mcp, -f, "{{ claude_ssh_dir }}/id_ed25519"]
+    creates: "{{ claude_ssh_dir }}/id_ed25519"
+  become: true
+  become_user: "{{ claude_agent_user }}"
+
+- name: Read the linux-mcp public key
+  ansible.builtin.slurp:
+    src: "{{ claude_ssh_dir }}/id_ed25519.pub"
+  become: true
+  become_user: "{{ claude_agent_user }}"
+  register: claude_ssh_pubkey
+
+- name: Create the read-only linux-mcp user on the target
+  ansible.builtin.user:
+    name: "{{ linux_mcp_remote_user }}"
+    groups: systemd-journal
+    append: true
+  delegate_to: "{{ linux_mcp_target }}"
+
+- name: Authorize the linux-mcp key on the target
+  ansible.posix.authorized_key:
+    user: "{{ linux_mcp_remote_user }}"
+    key: "{{ claude_ssh_pubkey.content | b64decode }}"
+  delegate_to: "{{ linux_mcp_target }}"
+
+# Use the inventory connection to read the public key from the selected guest.
+- name: Read the Linux guest public host key
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  delegate_to: "{{ linux_mcp_target }}"
+  register: claude_target_hostkey
+
+- name: Write the SSH alias and trusted guest key for Linux MCP
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ claude_ssh_dir }}/{{ item.name }}"
+    mode: '0600'
+  become: true
+  become_user: "{{ claude_agent_user }}"
+  loop:
+    - name: config
+      content: |
+        Host {{ linux_mcp_target }}
+            HostName {{ hostvars[linux_mcp_target].ansible_host }}
+            User {{ linux_mcp_remote_user }}
+            IdentityFile ~/.ssh/id_ed25519
+            StrictHostKeyChecking yes
+    - name: known_hosts
+      content: |
+        {{ hostvars[linux_mcp_target].ansible_host }} {{ claude_target_hostkey.content | b64decode | trim }}
+    - {name: crt, content: ''}
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Pull the pinned Linux MCP image
+  containers.podman.podman_image:
+    name: "{{ linux_mcp_image }}"
+  become: true
+  become_user: "{{ claude_agent_user }}"
+  environment: "{{ claude_env }}"

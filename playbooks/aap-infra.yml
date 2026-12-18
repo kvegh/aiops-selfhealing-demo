@@ -23,7 +23,7 @@
 #   1. shared Base jobs: define, deploy and configure only the selected saved
 #      RHEL guests; the normal infrastructure path excludes TRA. The later
 #      runtime AIOps - Deploy TRA job requests aiops_tra_prepare, which selects
-#      only TRA for these jobs and then its existing CA/hosts preparation;
+#      only TRA for these jobs, CA/hosts preparation and shared Claude setup;
 #   2. hypervisor: Zabbix VM (clean vendor appliance,
 #      deploy-zabbix-appliance.yml) in the normal infrastructure path;
 #   3. public DNS: one A record per configured website/frontend name;
@@ -48,6 +48,7 @@
   connection: local
   gather_facts: false
   no_log: true
+  any_errors_fatal: true
   tags: [always]
   tasks:
     - name: Require the AutoDeploy private checkout from the deployer
@@ -159,6 +160,39 @@
       loop: "{{ aiops_infra_rhel_vms }}"
       loop_control:
         label: "{{ item.name }}"
+
+    # Fetch a single pinned task file on the controller. The outer invocation
+    # removes it with the private checkout even if the native child fails.
+    - name: Prepare the shared TRA source only for the selected runtime guest
+      when: ansible_run_tags | list == ['aiops_tra_prepare']
+      block:
+        - name: Require one saved TRA and the existing Setup reader
+          ansible.builtin.assert:
+            that:
+              - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
+              - groups.get('tra', []) == [aiops_tra_vm_name]
+              - aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list | length == 1
+              - autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment | length > 0
+            quiet: true
+            fail_msg: Require the saved TRA as the only target and the existing private Setup reader.
+
+        - name: Download and verify only the pinned shared TRA tasks
+          ansible.builtin.get_url:
+            url: "https://api.github.com/repos/kvegh/Setup-Agentic-Dev-Environment/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}"
+            dest: "{{ usecase_secrets_dir }}/tra-common.yml"
+            checksum: "sha256:114353ca9a67ed05dc2c32b5c36474164baacfaffc786a10a68921448d8d1b13"
+            headers:
+              Authorization: "Bearer {{ autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment }}"
+              Accept: application/vnd.github.raw+json
+              X-GitHub-Api-Version: "2022-11-28"
+            unredirected_headers: [Authorization]
+            use_netrc: false
+            validate_certs: true
+            mode: "0600"
+            timeout: 60
+          vars:
+            aiops_setup_commit: "d4c64cee1f437ef9969c842b3aa53704d1382af7"
+          no_log: true
 
     - name: Initialize protected deployment-only provenance when requested
       ansible.builtin.include_tasks: tasks/lifecycle-initialize.yml
@@ -320,13 +354,17 @@
 - name: Let the TRA reach the target AAP's MCP server
   hosts: tra
   gather_facts: false
+  no_log: true
   # The full infra run precedes the TRA job; the guest may not exist yet.
-  # The standalone TRA job explicitly selects this unchanged preparation.
+  # The standalone TRA job explicitly selects this preparation.
   tags: [never, aiops_tra_prepare]
   become: true
   vars:
     infra: "{{ hostvars['localhost'] }}"
     aap_fqdn: "{{ usecase_target_aap | replace('-', '.', 1) }}.{{ infra.aiops_dns_zone }}"
+    agentic_user: "{{ aiops_tra_inputs.claude_agent_user }}"
+    agentic_home: "/home/{{ agentic_user }}"
+    agentic_claude_release: "{{ aiops_tra_inputs.claude_release }}"
   handlers:
     # The installed OS trust extractor applies the selected CA anchor.
     # Justification: ../README.md#architecture.
@@ -334,6 +372,45 @@
       ansible.builtin.command: update-ca-trust extract
       changed_when: true
   tasks:
+    - name: Load the same AIOps account and Claude release as the MCP jobs
+      ansible.builtin.include_vars:
+        file: "{{ usecase_secrets_dir }}/inventory/group_vars/claude_tra.yml"
+        name: aiops_tra_inputs
+
+    - name: Check the connected guest before changing its configuration
+      ansible.builtin.setup:
+        gather_subset: ["!all", "!min", platform, distribution]
+
+    - name: Require the selected RHEL TRA and a pinned Claude release
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all == [infra.aiops_tra_vm_name]
+          - ansible_facts.hostname == infra.aiops_tra_vm_name
+          - ansible_facts.distribution == 'RedHat'
+          - ansible_facts.distribution_major_version == '9'
+          - ansible_facts.architecture == 'x86_64'
+          - agentic_user is match('^[a-z_][a-z0-9_-]*\Z')
+          - agentic_user not in ['root', 'nobody']
+          - agentic_claude_release.url is match('^https://')
+          - agentic_claude_release.sha256 is match('^[0-9a-f]{64}\Z')
+        quiet: true
+        fail_msg: Require the selected TRA on RHEL 9 x86_64, a normal account and a pinned HTTPS release.
+
+    - name: Read the existing TRA account if present
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ agentic_user }}"
+        fail_key: false
+
+    - name: Keep the existing TRA account and home
+      ansible.builtin.assert:
+        that: >-
+          ansible_facts.getent_passwd.get(agentic_user) is none or
+          (ansible_facts.getent_passwd[agentic_user][1] | int > 0 and
+           ansible_facts.getent_passwd[agentic_user][4] == agentic_home)
+        quiet: true
+        fail_msg: An existing TRA account must have a positive UID and the selected home.
+
     - name: Capture only the selected TRA file baselines
       ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
       vars:
@@ -367,6 +444,12 @@
         path: /etc/hosts
         regexp: '\s{{ aap_fqdn | regex_escape }}$'
         line: "{{ ansible_facts.getent_hosts | list | first }} {{ aap_fqdn }}"
+
+    - name: Apply the verified shared TRA tasks on the selected guest
+      ansible.builtin.include_tasks:
+        file: "{{ usecase_secrets_dir }}/tra-common.yml"
+        apply:
+          tags: [aiops_tra_prepare]
 
     - name: Capture only the actual selected TRA preparation outcome
       ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml

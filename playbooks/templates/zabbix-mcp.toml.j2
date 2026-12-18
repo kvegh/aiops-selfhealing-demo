@@ -7,5 +7,5 @@ compact_output = true
 
 [zabbix.aiops]
 url = {{ claude_zabbix_url | to_json }}
-api_token = {{ claude_zabbix_token.token | to_json }}
+api_token = {{ claude_zabbix_api_token | to_json }}
 read_only = true

@@ -5,7 +5,9 @@ No Claude process, login, MCP endpoint or deployed host is contacted.
 Supporting-code purpose: README.md#architecture.
 """
 
+import base64
 import copy
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -38,7 +40,9 @@ class ClaudeLayoutTests(unittest.TestCase):
         cls.setup = yaml.safe_load((ROOT / "playbooks/claude-mcp.yml").read_text())[0]
         cls.runtime = yaml.safe_load((ROOT / "playbooks/claude-analyse-fix.yml").read_text())[0]
 
-    def render(self, value):
+        cls.provider = yaml.safe_load((ROOT / "playbooks/tasks/claude-provider.yml").read_text())
+
+    def render(self, value, **extra):
         variables = {
             "claude_agent_user": "demo-agent",
             "claude_workspace_root": "/home/demo-agent/ccng-wd",
@@ -46,19 +50,19 @@ class ClaudeLayoutTests(unittest.TestCase):
             "claude_workspace": "{{ claude_workspace_root }}/projects/demo",
             "claude_home": "/home/demo-agent",
             "claude_ssh_dir": "{{ claude_home }}/.config/linux-mcp/ssh",
-            "claude_user": {"uid": 1234},
             "ansible_facts": {"getent_passwd": {"demo-agent": ["x", "1234"]}},
             "claude_env": self.setup["vars"]["claude_env"],
         }
+        variables.update(extra)
         templar = Templar(loader=DataLoader(), variables=trusted(variables))
         return templar.template(trusted(value))
 
     def setup_task(self, name):
-        return next(task for task in self.setup["tasks"] if task["name"] == name)
+        return next(task for task in self.setup["tasks"] + self.provider if task["name"] == name)
 
     def test_settings_and_both_native_launches_share_one_profile(self):
         settings = self.setup_task("Install the user settings (provider, model, permissions)")
-        preflight = self.setup_task("Check the MCP servers")
+        preflight = self.setup_task("Check the selected MCP server")
         runtime = next(task for task in self.runtime["tasks"] if task["name"] == "Run Claude")
         settings_path = Path(self.render(settings["ansible.builtin.template"]["dest"]))
         preflight_env = self.render(preflight["environment"])
@@ -81,7 +85,7 @@ class ClaudeLayoutTests(unittest.TestCase):
         ]
         self.assertEqual(paths[:4], expected)
         self.assertEqual(directories["ansible.builtin.file"]["mode"], "0700")
-        self.assertEqual(self.render(directories["ansible.builtin.file"]["owner"]), "demo-agent")
+        self.assertEqual(self.render(directories["become_user"]), "demo-agent")
 
     def test_mcp_definitions_guardrails_and_native_runs_share_project(self):
         project = Path("/home/demo-agent/ccng-wd/projects/demo")
@@ -92,13 +96,119 @@ class ClaudeLayoutTests(unittest.TestCase):
             with self.subTest(task=task_name):
                 task = self.setup_task(task_name)
                 self.assertEqual(Path(self.render(task[module]["dest"])), project / filename)
-        preflight = self.setup_task("Check the MCP servers")
+        preflight = self.setup_task("Check the selected MCP server")
         runtime = next(task for task in self.runtime["tasks"] if task["name"] == "Run Claude")
-        self.assertEqual(Path(self.render(preflight["args"]["chdir"])), project)
+        self.assertEqual(Path(self.render(preflight["ansible.builtin.command"]["chdir"])), project)
         self.assertEqual(Path(self.render(runtime["ansible.builtin.command"]["chdir"])), project)
         self.assertEqual(runtime["become_user"], preflight["become_user"])
         self.assertTrue(self.setup_task("Write the MCP server definitions")["no_log"])
         self.assertTrue(self.setup_task("Install the Google credentials for Vertex AI")["no_log"])
+
+    def render_service(self, name, existing, profile):
+        inputs = {
+            "claude_mcp_service": name,
+            "claude_existing": existing,
+            "claude_servers": existing.get("mcpServers", {}),
+            "claude_settings": profile,
+        }
+        if name == "aap-mcp":
+            inputs.update(claude_token="synthetic", claude_aap_mcp="https://aap27.v01.example.invalid:8448/mcp",
+                          claude_vertex_project_id="sample", claude_vertex_region="sample", claude_model="sample")
+        elif name == "linux-mcp":
+            inputs.update(linux_mcp_remote_user="sample", linux_mcp_image="registry.invalid/image@sha256:" + "a" * 64)
+        elif name == "zabbix":
+            inputs.update(zabbix_mcp_source={"version": "b" * 40})
+        output = []
+        for template in ("claude-mcp.json.j2", "claude-user-settings.json.j2"):
+            text = (ROOT / "playbooks/templates" / template).read_text()
+            rendered = self.render(text, **inputs)
+            output.append(json.loads(rendered) if isinstance(rendered, str) else rendered)
+        return output
+
+    def test_core_and_independent_mcp_updates_are_repeatable(self):
+        for first, second in (("linux-mcp", "zabbix"), ("zabbix", "linux-mcp")):
+            with self.subTest(first=first):
+                config, profile = self.render_service("aap-mcp", {"mcpServers": {"other": {"url": "untouched"}}}, {})
+                self.assertEqual(set(config["mcpServers"]), {"other", "aap-mcp"})
+                self.assertEqual(profile["enabledMcpjsonServers"], ["aap-mcp"])
+                self.assertFalse(profile["enableAllProjectMcpServers"])
+                self.assertNotIn("mcp__linux-mcp", profile["permissions"]["allow"])
+                self.assertNotIn("mcp__zabbix", profile["permissions"]["allow"])
+                core = config["mcpServers"]["aap-mcp"]
+                self.assertEqual(core["url"], "https://aap27.v01.example.invalid:8448/mcp")
+                for name in (first, second, "aap-mcp"):
+                    previous = copy.deepcopy(config["mcpServers"])
+                    config, profile = self.render_service(name, config, profile)
+                    for key in previous:
+                        self.assertEqual(config["mcpServers"][key], previous[key])
+                    self.assertEqual([config, profile], self.render_service(name, config, profile))
+                self.assertEqual(set(profile["enabledMcpjsonServers"]), {"aap-mcp", first, second})
+                self.assertIn("mcp__linux-mcp", profile["permissions"]["allow"])
+                self.assertIn("mcp__zabbix", profile["permissions"]["allow"])
+                self.assertEqual(profile["permissions"]["defaultMode"], "dontAsk")
+                self.assertIn("Bash", profile["permissions"]["deny"])
+
+    def test_native_handshake_rejects_process_and_connection_failures(self):
+        task = self.setup_task("Check the selected MCP server")
+        self.assertTrue(task["no_log"])
+        self.assertEqual(self.render(task["ansible.builtin.command"]["argv"], claude_mcp_service="linux-mcp"),
+                         ["/usr/local/bin/claude", "mcp", "get", "linux-mcp"])
+        for rc, line, failure in ((0, "  Status: ✓ Connected", False), (1, "Status: ✓ Connected", True),
+                                  (0, "Status: ✗ Failed to connect", True), (0, "other: ✓ Connected", True)):
+            result = {"rc": rc, "stdout_lines": [line]}
+            self.assertEqual(self.render("{{ " + task["failed_when"] + " }}", claude_mcp_result=result), failure)
+
+    def test_template_identity_and_gateway_mismatches_stop_before_configuration(self):
+        checks = self.setup["tasks"][:2]
+        variables = dict(claude_mcp_service="aap-mcp", claude_templates=self.setup["vars"]["claude_templates"],
+                         awx_job_template_name="AIOps - Deploy Claude and MCP", ansible_check_mode=False,
+                         ansible_play_hosts_all=["tra"], groups={"claude_tra": ["tra"]},
+                         usecase_target_aap="aap27-v01", aiops_tra_vm_name="tra-aiops-v01",
+                         ansible_facts={"hostname": "tra-aiops-v01"}, ansible_host="tra-aiops-v01.example.invalid",
+                         claude_expected_gateway="https://aap27.v01.example.invalid",
+                         claude_gateway="https://aap27.v01.example.invalid", claude_token="synthetic",
+                         claude_vertex_adc="sample", claude_vertex_project_id="sample", claude_vertex_region="sample",
+                         claude_workspace="{{ claude_workspace_root }}/projects/aiops-selfhealing")
+        def permitted(**changes):
+            return all(self.render("{{ " + condition + " }}", **(variables | changes))
+                       for task in checks for condition in task["ansible.builtin.assert"]["that"])
+        self.assertTrue(permitted())
+        self.assertFalse(permitted(claude_gateway="https://aap27.v02.example.invalid"))
+        self.assertFalse(permitted(claude_mcp_service="zabbix"))
+        self.assertFalse(permitted(ansible_facts={"hostname": "other"}))
+        self.assertFalse(permitted(claude_token=""))
+
+    def test_zabbix_uses_only_httpapi_on_the_appliance(self):
+        tasks = yaml.safe_load((ROOT / "playbooks/tasks/claude-zabbix-mcp.yml").read_text())
+        delegated = [task for task in tasks if "delegate_to" in task]
+        self.assertEqual(len(delegated), 1)
+        token = delegated[0]
+        self.assertEqual(token["vars"]["ansible_connection"], "ansible.netcommon.httpapi")
+        self.assertEqual(token["when"], "not claude_zabbix_file.stat.exists")
+        self.assertTrue(token["no_log"])
+        self.assertFalse(token["become"])
+
+    def test_unapproved_project_entry_cannot_grant_itself_access(self):
+        existing = {"mcpServers": {"linux-mcp": {"command": "unapproved"}}}
+        config, profile = self.render_service("aap-mcp", existing, {})
+        self.assertIn("linux-mcp", config["mcpServers"])
+        self.assertNotIn("linux-mcp", profile["enabledMcpjsonServers"])
+        self.assertNotIn("mcp__linux-mcp", profile["permissions"]["allow"])
+
+    def test_zabbix_token_reuse_requires_one_saved_token_and_the_same_endpoint(self):
+        tasks = yaml.safe_load((ROOT / "playbooks/tasks/claude-zabbix-mcp.yml").read_text())
+        checks = tasks[-1]["block"][0]["ansible.builtin.assert"]["that"]
+        token = "b" * 64
+        endpoint = "http://zabbix.example.invalid"
+        config = (ROOT / "playbooks/templates/zabbix-mcp.toml.j2").read_text()
+        content = self.render(config, claude_zabbix_url=endpoint, claude_zabbix_api_token=token)
+        for data, valid in ((content, True), (content * 2, False), (content.replace("zabbix.", "other."), False)):
+            inputs = dict(tasks[-1]["vars"], claude_zabbix_url=endpoint, claude_zabbix_file={"stat": {"exists": True}},
+                          claude_zabbix_config={"content": base64.b64encode(data.encode()).decode()})
+            passed = all(self.render("{{ " + condition + " }}", **inputs) for condition in checks)
+            self.assertEqual(passed, valid)
+            if passed:
+                self.assertEqual(self.render("{{ claude_zabbix_api_token }}", **inputs), token)
 
     def test_native_final_guard_requires_process_success_and_verified_recovery(self):
         # Execute the real register/parser/final guard with a harmless local

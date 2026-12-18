@@ -7,36 +7,38 @@
   connection: local
   gather_facts: false
   no_log: true
+  vars:
+    tra_gateway: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+    tra_api_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
   module_defaults:
     ansible.controller.job_launch:
-      controller_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
-      controller_oauthtoken: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      controller_host: "{{ tra_gateway }}"
+      controller_oauthtoken: "{{ tra_api_token }}"
       validate_certs: true
     ansible.controller.job_wait:
-      controller_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
-      controller_oauthtoken: "{{ lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+      controller_host: "{{ tra_gateway }}"
+      controller_oauthtoken: "{{ tra_api_token }}"
       validate_certs: true
   tasks:
     - name: Require the selected AIOps target and its existing AAP credential
       ansible.builtin.assert:
         that:
-          - aiops_tra_vm_name is defined and aiops_tra_vm_name is string
-          - aiops_tra_vm_name is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
-          - aiops_tra_vm_name not in ['all', 'tra']
-          - usecase_target_aap is defined and usecase_target_aap is string
-          - usecase_target_aap is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
-          - lookup('ansible.builtin.env', 'CONTROLLER_HOST') | length > 0
-          - lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | length > 0
+          - not ansible_check_mode
+          - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])\Z')
+          - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
+          - tra_gateway.startswith('https://' ~ usecase_target_aap.replace('-', '.') ~ '.')
+          - tra_api_token | trim | length > 0
+          - tra_linux_mcp is boolean
+          - tra_zabbix_mcp is boolean
         quiet: true
-        fail_msg: Supply the configured exact TRA name, target AAP and the existing AIOps AAP API credential.
+        fail_msg: Supply the exact TRA, target AAP, both MCP booleans and the AIOps AAP API credential.
 
     - name: Read the target-local prerequisite before starting runtime work
       ansible.builtin.set_fact:
         tra_prerequisite: >-
           {{ query('ansible.controller.controller_api', 'job_templates',
                    query_params={'organization__name': 'Default', 'name': 'Deploy External Prerequirements: aiops_selfhealing'},
-                   expect_one=true, host=lookup('ansible.builtin.env', 'CONTROLLER_HOST'),
-                   aap_token=lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN'), verify_ssl=true) | first }}
+                   expect_one=true, host=tra_gateway, aap_token=tra_api_token, verify_ssl=true) | first }}
 
     - name: Require this target and admission of the narrow runtime preparation
       ansible.builtin.assert:
@@ -47,15 +49,14 @@
           - >-
             'deployment_version' in (query('ansible.controller.controller_api',
             'job_templates/' ~ tra_prerequisite.id ~ '/survey_spec',
-            host=lookup('ansible.builtin.env', 'CONTROLLER_HOST'),
-            aap_token=lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN'), verify_ssl=true)
+            host=tra_gateway, aap_token=tra_api_token, verify_ssl=true)
             | first).spec | map(attribute='variable') | list
         quiet: true
         fail_msg: Require the matching target-local prerequisite with tag and version inputs before starting TRA.
 
     # The owning prerequisite reloads current protected inputs and uses only
     # the saved TRA on this narrow path. Full usecase deployment excludes TRA.
-    - name: Launch only the runtime TRA provisioning and CA preparation
+    - name: Launch runtime TRA provisioning, CA preparation and shared Claude setup
       ansible.controller.job_launch:
         job_template: 'Deploy External Prerequirements: aiops_selfhealing'
         organization: Default
@@ -69,14 +70,14 @@
         msg: "Job {{ tra_prepare_job.id }} — Deploy External Prerequirements: aiops_selfhealing"
       no_log: false
 
-    - name: Require successful TRA provisioning and CA preparation
+    - name: Require successful TRA provisioning, CA preparation and shared Claude setup
       ansible.controller.job_wait:
         job_id: "{{ tra_prepare_job.id }}"
         timeout: 7200
       register: tra_prepare_result
-      failed_when: tra_prepare_result.status | default('') != 'successful'
+      failed_when: tra_prepare_result is failed or tra_prepare_result.status | default('') != 'successful'
 
-    - name: Launch the existing Claude and MCP configuration
+    - name: Launch the mandatory Claude and AAP MCP configuration
       ansible.controller.job_launch:
         job_template: AIOps - Deploy Claude and MCP
         organization: Default
@@ -92,7 +93,50 @@
         job_id: "{{ tra_tools_job.id }}"
         timeout: 1800
       register: tra_tools_result
-      failed_when: tra_tools_result.status | default('') != 'successful'
+      failed_when: tra_tools_result is failed or tra_tools_result.status | default('') != 'successful'
+
+    # Each child updates the same MCP file. Finish one before starting the next.
+    - name: Configure Linux MCP when selected
+      when: tra_linux_mcp
+      block:
+        - name: Launch the Linux MCP configuration
+          ansible.controller.job_launch:
+            job_template: AIOps - Configure Linux MCP
+            organization: Default
+          register: tra_linux_job
+
+        - name: Report the Linux MCP job for follow-up
+          ansible.builtin.debug:
+            msg: "Job {{ tra_linux_job.id }} — AIOps - Configure Linux MCP"
+          no_log: false
+
+        - name: Require successful Linux MCP configuration
+          ansible.controller.job_wait:
+            job_id: "{{ tra_linux_job.id }}"
+            timeout: 1800
+          register: tra_linux_result
+          failed_when: tra_linux_result is failed or tra_linux_result.status | default('') != 'successful'
+
+    - name: Configure Zabbix MCP when selected
+      when: tra_zabbix_mcp
+      block:
+        - name: Launch the Zabbix MCP configuration
+          ansible.controller.job_launch:
+            job_template: AIOps - Configure Zabbix MCP
+            organization: Default
+          register: tra_zabbix_job
+
+        - name: Report the Zabbix MCP job for follow-up
+          ansible.builtin.debug:
+            msg: "Job {{ tra_zabbix_job.id }} — AIOps - Configure Zabbix MCP"
+          no_log: false
+
+        - name: Require successful Zabbix MCP configuration
+          ansible.controller.job_wait:
+            job_id: "{{ tra_zabbix_job.id }}"
+            timeout: 1800
+          register: tra_zabbix_result
+          failed_when: tra_zabbix_result is failed or tra_zabbix_result.status | default('') != 'successful'
 
     - name: Launch the existing CCNG installer once on the selected TRA
       ansible.controller.job_launch:
@@ -115,4 +159,4 @@
         job_id: "{{ tra_ccng_job.id }}"
         timeout: 1800
       register: tra_ccng_result
-      failed_when: tra_ccng_result.status | default('') != 'successful'
+      failed_when: tra_ccng_result is failed or tra_ccng_result.status | default('') != 'successful'

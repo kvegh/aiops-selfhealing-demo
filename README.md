@@ -1,11 +1,17 @@
 # AIOps self-healing demo
 
-Source **2.9.3** corrects Hub staging comments and matched-version documentation
-without changing executable behavior or collection pins. The existing
-infrastructure adaptation uses current shared Base jobs and a target-local
-prerequisite. Pair it with private **0.17.0** and Base
-**1.14.0** or later with optional saved-MAC support. Source checks are described
-below. Current-Base deployment and combined removal acceptance remain unverified.
+Source **2.10.0** pairs with private AIOps **0.18.0**, private Setup **0.8.0**
+and Base **1.14.0** or later with saved-MAC support. The [TRA deployment](#deploy-only-the-tra)
+shares account and Claude installation with TRA-dev. AIOps requires a connection
+to the deploying AAP and selects both optional Linux and Zabbix integrations.
+AutoDeploy's **Deploy TRA-dev VM** selects neither optional integration.
+
+Local tests passed for 10 TRA control cases, 10 Claude layout and result
+checks and two private template and workflow checks. Strict offline production
+lint passed for the control and infrastructure playbooks. Full MCP lint still
+needs the missing `community.zabbix` collection. The local Controller collection
+was 4.8.8. Verify the declared 4.8.11 on the target. Live deployment, repeat
+execution, recovery, browser sign-in and formal acceptance remain open.
 
 Hub staging reference patch `b2e47c94848e19f13df9a0b94a8bee09175a979a` is published on owning
 `main`, verified by fresh SSH remote readback. All fourteen collection pins
@@ -112,9 +118,9 @@ process termination can prevent Ansible cleanup; no hard-kill guarantee is made.
 
 The full path provisions only deployment RHEL guests. It excludes TRA, which
 remains a later runtime action. The existing **AIOps - Deploy TRA** job requests
-only `aiops_tra_prepare` on the same prerequisite, then starts the separate
-Claude/MCP and CCNG jobs. That narrow path provisions only the saved TRA before
-its existing CA/hosts preparation. `aiops_frontend_auth` never provisions guests.
+only `aiops_tra_prepare` on the same prerequisite. That path provisions the saved
+TRA, sets up trust and name resolution, and runs shared Setup tasks. The parent
+then starts the selected MCP jobs and CCNG. `aiops_frontend_auth` never provisions guests.
 Unknown, combined or skipped tag selections are refused by the owning entry.
 
 Both VM paths call **Define new VM**, **Deploy defined VMs** and
@@ -258,14 +264,14 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-Paired current source versions: public **2.9.3**, private **0.17.0**. The private label/configuration baseline is unchanged by the receipt implementation.
+The current public **2.10.0** and private **0.18.0** pair retains the project label.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
 for the approved scope and verification limits.
 
 
-Version **2.9.2** (lean rewrite of 2026-12-03/04; the 1.8.1 code was in
+The lean rewrite began on 2026-12-03/04 (the 1.8.1 code was in
 `archive/` until commit `d50add1` and stays in the Git history).
 
 Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
@@ -292,9 +298,9 @@ recovery baseline. Restoring transcripts, the old Beads database or a shared
 Dolt service is not required for project understanding. Beads remains the live
 tracker; its historical task state is not deployment authority.
 
-- Public **2.6.0** and private **0.14.0** publish the AIOps-owned TRA entrypoint.
-  Their source checks passed; this new control path has not had live AAP
-  module/API/RBAC or repeat-deployment acceptance. Earlier successful rebuilds
+- Public **2.6.0** and private **0.14.0** introduced the AIOps-owned TRA entrypoint.
+  The current shared preparation and separate MCP jobs still need live AAP
+  module, API, permission and repeat-deployment checks. Earlier successful rebuilds
   used the preceding path. Consult private evidence before describing a target
   as deployed, accepted or recreatable.
 - Obtain the private companion and its established external Vault/AAP credential
@@ -314,15 +320,12 @@ tracker; its historical task state is not deployment authority.
 **Related owners:** [AutoDeploy](https://github.com/kvegh/aap-autodeploy-configascode)
 provides general VM jobs; [CCNG](https://github.com/kvegh/command-center-ng)
 installs on an existing guest. The separately owned, private
-`Setup-Agentic-Dev-Environment` repository supplies reusable development
-bootstrap and deployed MCP verification. Development CaC belongs to private
-AutoDeploy, automation CaC to private AIOps. Their selected targets, providers
-and authentication are independent: installing the same three MCP capabilities
-does not select another environment's endpoints or credentials. The selected
-persistent Git keypairs have one Vault-encrypted source in private AutoDeploy,
+`Setup-Agentic-Dev-Environment` repository supplies `playbooks/tasks/tra-common.yml`
+to both launchers. AutoDeploy owns development CaC and AIOps owns automation
+CaC. Each launcher retains its guest selection, workspace and authentication.
+Persistent Git keypairs have one Vault-encrypted source in private AutoDeploy,
 referenced by consumers and reused on rebuild; registration and protected
-credential availability remain prerequisites. This dependency description does
-not claim that AIOps already consumes the development bootstrap. AutoDeploy's
+credential availability remain prerequisites. AutoDeploy's
 base installs fail2ban and the SSH jail; nginx jails belong to their website
 use case. The lean AIOps source currently declares no nginx jail. Its removal
 of old per-session jail toggling is not proof of a replacement jail deployment;
@@ -405,13 +408,18 @@ It prepares a fresh guest; it does not migrate an existing profile or sessions.
 CCNG's source project and `command_center_revision` must both select `main`;
 the retired `2.0.0-beta` branch is unavailable.
 
-Existing command boundaries preserve that layout: `loginctl` enables the account's
-runtime directory, `ssh-keygen` retains its guarded custom key path,
-`ssh-keyscan` implements the documented first-use read, and `claude mcp list`
-checks the native three-server handshake. The CLI run preserves the configured
-agent session and structured result. No certified agent module supplies that
-selected interface. Native user key generation is a possible separate cleanup;
-this comment/link patch does not change key handling or SSH trust policy.
+Shared Setup uses `loginctl` to keep the account runtime available after logout.
+Linux MCP uses `ssh-keygen` to create its dedicated key at the existing custom
+path only when absent. A native inventory read supplies the Linux guest public
+host key for strict checking by the MCP client. The infrastructure SSH options
+still disable host-key verification. The hostname check alone cannot establish
+independent trust in that connection.
+
+Each service uses `claude mcp get` for its own connection. The native CLI tests
+the selected project, user permissions and transport together. A nonzero exit
+or a missing or ambiguous Connected status fails the job. The diagnosis command
+also preserves the agent session and structured result. The certified modules
+do not expose these Claude interfaces.
 
 Offline layout regressions run with the project's core 2.20 execution environment:
 `python3 -m unittest discover -s tests -p test_claude_layout.py -v`.
@@ -434,8 +442,8 @@ authenticated Event Stream.
 | Playbook | Job template / runner | Purpose |
 |---|---|---|
 | `deploy-infrastructure.yml` | Deploy External Prerequirements: aiops_selfhealing | Protected owner/input checkout, exact target/tag admission, native infrastructure execution and cleanup |
-| `aap-infra.yml` | owning prerequisite child | Shared Base jobs for selected RHEL guests; unchanged appliance/frontends; TRA-only provisioning and CA/hosts preparation when explicitly selected |
-| `deploy-tra.yml` | AIOps - Deploy TRA | Exact generic TRA provisioning, tagged CA/hosts preparation, existing Claude/MCP and CCNG jobs, in order |
+| `aap-infra.yml` | owning prerequisite child | Shared Base jobs for selected RHEL guests, appliance and frontends. The TRA tag selects only TRA preparation and shared Setup. |
+| `deploy-tra.yml` | AIOps - Deploy TRA | Wait for preparation, mandatory AAP MCP, selected optional jobs and CCNG in order |
 | `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared automation account/key/sudo, root-password rotation and frontend wait |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
 | `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
@@ -443,7 +451,9 @@ authenticated Event Stream.
 | `inject_website_fault.yml` | AIOps - Simulate Website Outage | Button target: disarm, move the content aside |
 | `restore_website_content.yml` | AIOps - Restore Website Content | EDA remediation (no AI) |
 | `arm_demo_button.yml` | AIOps - Arm Demo Button | EDA action on the recovery: fresh nonce |
-| `claude-mcp.yml` | AIOps - Deploy Claude and MCP | Claude Code (pinned), Vertex AI login, guardrails, MCP servers |
+| `claude-mcp.yml` | AIOps - Deploy Claude and MCP | Configure Vertex AI, permissions and the deploying AAP connection |
+| `claude-mcp.yml` | AIOps - Configure Linux MCP | Configure and check the selected Linux connection |
+| `claude-mcp.yml` | AIOps - Configure Zabbix MCP | Configure and check read-only API access |
 | `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
 | `functional-test.yml` | AIOps - Functional Test | Website scenario end to end (below) |
 | `zabbix-legacy.yml` | by hand | TEMPORARY: legacy Zabbix copy as reference (see below) |
@@ -500,7 +510,7 @@ config left unloaded by an earlier failed run becomes active on the next run.
 3. Run **AIOps - Deploy and test** on that AAP. The existing project/inventory
    synchronization, agent, website, Zabbix, runtime TRA and functional-test
    sequence remains. The TRA step provisions only TRA through the narrow
-   prerequisite path, then runs Claude/MCP and CCNG once. The existing order
+   prerequisite path, then runs the selected MCP jobs and CCNG once. The existing order
    makes the website healthy before Zabbix begins its check.
 
 After a content rerun that recreates the Event Stream (new URL), run
@@ -512,16 +522,31 @@ Run **AIOps - Deploy TRA** on the selected, configured AAP. Its existing
 **AIOps AAP API** credential launches the target-local prerequisite with
 `tags: aiops_tra_prepare` and the selected `deployment_version`. It verifies
 the prerequisite's fixed target and launch form first. The prerequisite reads
-its saved private guest, uses exact-name shared Base jobs and prepares the
-TRA CA/hosts. Successful completion permits the existing Claude/MCP job and
-then the existing CCNG job. Each launch has one successful wait before the next.
+its saved private guest and uses the shared Base jobs for that exact guest.
+
+1. The controller downloads only `playbooks/tasks/tra-common.yml` from the
+   pinned private Setup commit with the existing reader. It checks SHA-256
+   before provisioning. Redirects receive no authorization header. The
+   prerequisite removes the file with its private checkout. On the selected
+   RHEL 9 guest it checks the hostname and account, applies CA trust and host
+   resolution, then prepares Git, Podman, the user runtime and pinned Claude CLI.
+2. **AIOps - Deploy Claude and MCP** sets up the provider and permissions.
+   The required AAP MCP endpoint comes from the deploying AAP. The job checks
+   the gateway against the selected deployment and the protected API credential.
+3. **AIOps - Configure Linux MCP** runs when `tra_linux_mcp` is true.
+   **AIOps - Configure Zabbix MCP** runs when `tra_zabbix_mcp` is true.
+   Both switches are booleans set to true in AIOps CaC. Each job updates one
+   service and preserves the other entries. A false switch skips configuration
+   and leaves existing entries intact. Run the jobs in sequence because they
+   update the same files. Zabbix uses its API and reuses the saved read-only
+   token for the same endpoint. An ambiguous token or mismatched endpoint stops setup.
+4. **Deploy Command Center NG** runs once after all selected checks succeed.
 
 The AAP target remains rendered during private CaC application. CCNG keeps its
 existing AIOps inventory, TRA limit, guest Machine credential and Codex-login
 credential. No credential source, token scope or role grant is added here.
 Standalone TRA deployment does not launch the appliance, website, frontend
-or ordinary deployment-guest stages. Existing MCP key/token integration effects
-are unchanged. No VM map containing a private key or decrypted runtime file
+or ordinary deployment-guest stages. No VM map containing a private key or decrypted runtime file
 crosses a persisted launch boundary.
 
 Each child ID and template name is reported without private arguments. A child
@@ -543,8 +568,9 @@ The test-only Python runs the actual control playbook through native Ansible.
 Temporary Controller lookup/action substitutes return synthetic bindings and
 record synthetic jobs because these checks must not contact AAP or launch work. They verify exact
 selector-only inputs, child order, successful waits, failure/cancellation/launch
-refusal, single CCNG execution, the full-infra VM exclusion and default tag
-selection that prevents early TRA access. No alternative runtime framework or
+refusal, all four MCP selections, single CCNG execution and TRA exclusion from
+ordinary provisioning. Local fixtures test the actual download checksum, tagged
+include and refusal of a wrong hostname or home. No alternative runtime framework or
 controller collection is shipped. The substitutes do not verify the real
 certified modules, API permissions, credentials or deployed behavior; those
 remain live acceptance checks. No extra collection, tool or dependency is added.
@@ -555,7 +581,8 @@ Run **AIOps - Deploy TRA** for the complete runtime sequence. For an authorized
 preparation-only repeat, launch **Deploy External Prerequirements:
 aiops_selfhealing** on its fixed target with job tag `aiops_tra_prepare` and
 matching `deployment_version`. This path first reconciles only the saved TRA
-through shared Base jobs, then its CA trust and internal AAP hostname mapping.
+through shared Base jobs, then its CA trust, internal AAP hostname mapping
+and shared account and CLI setup. It stops before configuring the MCP services.
 It does not select ordinary deployment guests, the appliance or frontends.
 Native TLS and SSH connection policy remain unchanged.
 
@@ -566,7 +593,9 @@ and matching `deployment_version` to update only the protected frontend
 authentication file. The owning input/target checks and private-file cleanup
 still run. Shared VM jobs, appliance administration, DNS, certificates, vhost
 changes and nginx reload are not selected. Nginx reads that authentication file
-per request. Keep credentials in the existing protected configuration.
+per request. Private AIOps remains the authority for the protected Basic
+authentication records. The separate TRA-dev configuration in AutoDeploy
+selects only the required record. This release does not rotate credentials.
 Current filtered AAP execution and protected HTTPS sign-in need live verification.
 
 ## Zabbix appliance administration
@@ -693,11 +722,12 @@ starting state after that regression. The test intentionally interrupts the
 demo website and must run against an authorized demo target with no audience
 round in progress. A failed assertion/job gives a failed AAP test job; the
 final PASS message appears only when all checks pass. The agent-down
-scenario is a manual test. Before changing application state, *AIOps - Deploy
-Claude and MCP* checks that the actual guest hostname equals the target selected
-by private CaC; it then exercises the existing three-MCP handshake. Run
-*AIOps - Deploy and test* after infrastructure and CaC apply: identity/connection
-failures or unsuccessful handshakes fail the workflow before CCNG installation.
+scenario is a manual test. Run *AIOps - Deploy and test* after infrastructure
+and CaC apply. Each MCP job checks the guest and its own connection before CCNG
+installation. Repeat TRA setup on the same guest and check that all three
+connections still work, the Linux key and Zabbix token are reused, and no
+additional guest appears. Check the connections through the actual recovery
+scenario. A successful handshake alone cannot verify remediation.
 These checks do not replace clean CCNG browser/session acceptance and the manual
 agent-down scenario required before retiring CloudCLI.
 
@@ -781,8 +811,9 @@ Hub collection preparation, new Base MAC admission and current-Base end-to-end
 functionality remain unverified until these real jobs succeed. No dependency
 installation or live operation is authorized by the source-test commands.
 
-Verification in the existing tools passed 11 entry cases, four owner-reader
-cases, nine shared-VM cases and six TRA-control cases. Strict offline production
+Earlier verification passed 11 entry cases, four owner-reader cases, nine
+shared-VM cases and the original six TRA control cases. The expanded control
+suite now passes 10 cases. The earlier strict offline production
 lint passed 16 traversed files with no findings. The 20-method legacy lifecycle
 suite initially had two obsolete role-structure assertions; both pass after
 updating the same selection/order checks. Four unchanged XML/provider test
@@ -805,7 +836,7 @@ community/raw capability decisions remain unchanged.
 | AIOps Hypervisor SSH | Machine (AutoDeploy key) | website |
 | AIOps Guest SSH | Machine (same key) | agent, Claude, CCNG node |
 | AIOps AAP API | Red Hat Ansible Automation Platform (deployer token) | Zabbix (Event Stream lookup), website (public name, webhook key), Claude (job list, AAP MCP), test |
-| AIOps Zabbix API | custom: Admin + read-only MCP passwords | Zabbix, Claude, test |
+| AIOps Zabbix API | custom: Admin + read-only MCP passwords | Zabbix, Zabbix MCP, test |
 | AIOps Event Stream login | custom: Basic-auth login | Zabbix webhook |
 | AIOps Claude Vertex AI | custom: project, region, ADC JSON | Claude |
 | AIOps CaC GitHub | Source Control | project of the inventory source |

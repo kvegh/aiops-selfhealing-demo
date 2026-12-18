@@ -1,5 +1,31 @@
 # Design decisions history
 
+## Share TRA preparation and separate the MCP jobs — 2026-12-18 CET
+
+The user selected a required connection to the AAP that deploys the guest.
+Linux and Zabbix MCP are separate optional jobs. AIOps selects both for its
+diagnosis scenario. TRA-dev selects neither. This supersedes the combined
+three-service installation and the optional AAP URL override. Each service
+can now be checked independently. The jobs run in order because they write
+the same account settings and project file.
+
+Public **2.10.0** and private **0.18.0** retain two launchers. Both use
+private Setup **0.8.0** for the account, runtime and pinned Claude CLI.
+Sharing these tasks avoids duplicate installers. Separate launchers preserve
+the two guest identities, provider settings and credential boundaries.
+Only the selected TRA preparation downloads the shared file. Pinning the
+commit and checking SHA-256 adds an explicit update step when Setup changes.
+The existing protected reader supplies access. Private AIOps retains the
+frontend Basic authentication records. Separate AutoDeploy configuration
+for TRA-dev selects only its required record.
+
+Local checks passed for 10 TRA control cases, 10 Claude layout and result
+cases and two private CaC checks. Controller simulations cannot establish
+target permissions. Local control lint passed. The missing Zabbix collection,
+library deprecation warning, initial SSH trust, actual target versions and
+live deployment, repeat and recovery checks remain open. No live changes or
+formal acceptance are claimed. Implementation commit pending publication.
+
 ## Align public Hub staging references — 2026-12-17 CET
 
 Private AIOps 0.17.0 implementation `5372ec5` and documentation `b6f27b6`
