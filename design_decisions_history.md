@@ -24,7 +24,7 @@ cases and two private CaC checks. Controller simulations cannot establish
 target permissions. Local control lint passed. The missing Zabbix collection,
 library deprecation warning, initial SSH trust, actual target versions and
 live deployment, repeat and recovery checks remain open. No live changes or
-formal acceptance are claimed. Implementation commit pending publication.
+formal acceptance are claimed. Implementation 572b90a555863dd1fc6059a581661092eaf3ccc3 is verified on main.
 
 ## Align public Hub staging references — 2026-12-17 CET
 
