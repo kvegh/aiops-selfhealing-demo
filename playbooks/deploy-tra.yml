@@ -10,6 +10,12 @@
   vars:
     tra_gateway: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
     tra_api_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+    # Read the saved template at each check. Provisioning can outlast a CaC update.
+    # Never pass installer variables or persist its protected settings as facts.
+    tra_ccng_template: >-
+      {{ query('ansible.controller.controller_api', 'job_templates',
+               query_params={'organization__name': 'Default', 'name': 'Deploy Command Center NG'},
+               expect_one=true, host=tra_gateway, aap_token=tra_api_token, verify_ssl=true) | first }}
   module_defaults:
     ansible.controller.job_launch:
       controller_host: "{{ tra_gateway }}"
@@ -26,12 +32,22 @@
           - not ansible_check_mode
           - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])\Z')
           - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
+          - groups.get('claude_tra', []) == ['tra']
+          - hostvars['tra'].claude_agent_user == 'ccng'
           - tra_gateway.startswith('https://' ~ usecase_target_aap.replace('-', '.') ~ '.')
           - tra_api_token | trim | length > 0
           - tra_linux_mcp is boolean
           - tra_zabbix_mcp is boolean
         quiet: true
-        fail_msg: Supply the exact TRA, target AAP, both MCP booleans and the AIOps AAP API credential.
+        fail_msg: Require the selected TRA with the ccng account, target AAP, both MCP booleans and the AIOps AAP API credential.
+
+    - name: Require the fixed CCNG account before provisioning the TRA
+      ansible.builtin.assert:
+        that:
+          - tra_ccng_template.ask_variables_on_launch is false
+          - (tra_ccng_template.extra_vars | from_yaml).command_center_user == 'ccng'
+        quiet: true
+        fail_msg: Deploy Command Center NG must specify ccng without a variables prompt.
 
     - name: Read the target-local prerequisite before starting runtime work
       ansible.builtin.set_fact:
@@ -137,6 +153,14 @@
             timeout: 1800
           register: tra_zabbix_result
           failed_when: tra_zabbix_result is failed or tra_zabbix_result.status | default('') != 'successful'
+
+    - name: Recheck the saved account immediately before starting the CCNG installer
+      ansible.builtin.assert:
+        that:
+          - tra_ccng_template.ask_variables_on_launch is false
+          - (tra_ccng_template.extra_vars | from_yaml).command_center_user == 'ccng'
+        quiet: true
+        fail_msg: Stop because the CCNG template no longer fixes the account to ccng.
 
     - name: Launch the existing CCNG installer once on the selected TRA
       ansible.controller.job_launch:

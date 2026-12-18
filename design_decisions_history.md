@@ -1,5 +1,30 @@
 # Design decisions history
 
+## Use the same local account for Claude and CCNG — 2026-12-18 CET
+
+The user selected `ccng` with home `/home/ccng` for TRA setup. This keeps
+Claude's project and sessions in the account that runs CCNG. A separate
+account would require independent session access or migration. The change
+does not move existing profiles, change credentials or rename users.
+
+Public AIOps **2.10.1** pairs with private AIOps **0.18.1** and shared
+Setup **0.8.1**. The parent checks the inventory and the saved **Deploy
+Command Center NG** template before provisioning. The prerequisite loads
+the private TRA profile once on the controller and checks the account
+before the shared VM jobs. The guest and MCP jobs verify the account and
+home. The parent checks the template again before installation because
+its configuration can change while the other jobs run. The installer uses
+its saved variables and receives no account override.
+
+Local checks passed for 12 TRA control cases and 10 Claude layout and result
+cases. These include stale accounts, installer changes and the actual private
+profile loader with synthetic data. One fixture initially reused a file path
+for a directory. The corrected test passed with a separate checkout directory.
+Offline production lint reported no rule findings across 19 files. The missing
+Zabbix collection and an external cryptography deprecation warning remain.
+Live controller access, guest setup and CCNG session visibility remain
+unverified. Implementation commit pending publication.
+
 ## Share TRA preparation and separate the MCP jobs — 2026-12-18 CET
 
 The user selected a required connection to the AAP that deploys the guest.

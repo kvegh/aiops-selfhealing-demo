@@ -41,7 +41,7 @@
           - ansible_host.startswith(aiops_tra_vm_name ~ '.')
           - claude_expected_gateway is match('^https://[a-z0-9.-]+\Z')
           - claude_expected_gateway.startswith('https://' ~ usecase_target_aap.replace('-', '.') ~ '.')
-          - claude_agent_user is match('^[a-z_][a-z0-9_-]*\Z') and claude_agent_user not in ['root', 'nobody']
+          - claude_agent_user == 'ccng' and claude_home == '/home/ccng'
           - claude_workspace_root == claude_home ~ '/ccng-wd'
           - claude_config_dir == claude_workspace_root ~ '/claude'
           - claude_workspace == claude_workspace_root ~ '/projects/aiops-selfhealing'

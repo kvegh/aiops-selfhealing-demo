@@ -166,21 +166,27 @@
     - name: Prepare the shared TRA source only for the selected runtime guest
       when: ansible_run_tags | list == ['aiops_tra_prepare']
       block:
+        - name: Load the same AIOps account and Claude release as the MCP jobs
+          ansible.builtin.include_vars:
+            file: "{{ usecase_secrets_dir }}/inventory/group_vars/claude_tra.yml"
+            name: aiops_tra_inputs
+
         - name: Require one saved TRA and the existing Setup reader
           ansible.builtin.assert:
             that:
+              - aiops_tra_inputs.claude_agent_user == 'ccng'
               - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
               - groups.get('tra', []) == [aiops_tra_vm_name]
               - aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list | length == 1
               - autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment | length > 0
             quiet: true
-            fail_msg: Require the saved TRA as the only target and the existing private Setup reader.
+            fail_msg: Require one saved TRA, the ccng account and the existing private Setup reader.
 
         - name: Download and verify only the pinned shared TRA tasks
           ansible.builtin.get_url:
             url: "https://api.github.com/repos/kvegh/Setup-Agentic-Dev-Environment/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}"
             dest: "{{ usecase_secrets_dir }}/tra-common.yml"
-            checksum: "sha256:114353ca9a67ed05dc2c32b5c36474164baacfaffc786a10a68921448d8d1b13"
+            checksum: "sha256:90ca519917f59eb84b205c0a57f4aec8560553f973a8a32b236ccf780916875c"
             headers:
               Authorization: "Bearer {{ autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment }}"
               Accept: application/vnd.github.raw+json
@@ -191,7 +197,7 @@
             mode: "0600"
             timeout: 60
           vars:
-            aiops_setup_commit: "d4c64cee1f437ef9969c842b3aa53704d1382af7"
+            aiops_setup_commit: "ab5657873ebd083e7b8c09db7742f37ee6dad2ee"
           no_log: true
 
     - name: Initialize protected deployment-only provenance when requested
@@ -362,9 +368,9 @@
   vars:
     infra: "{{ hostvars['localhost'] }}"
     aap_fqdn: "{{ usecase_target_aap | replace('-', '.', 1) }}.{{ infra.aiops_dns_zone }}"
-    agentic_user: "{{ aiops_tra_inputs.claude_agent_user }}"
+    agentic_user: "{{ infra.aiops_tra_inputs.claude_agent_user }}"
     agentic_home: "/home/{{ agentic_user }}"
-    agentic_claude_release: "{{ aiops_tra_inputs.claude_release }}"
+    agentic_claude_release: "{{ infra.aiops_tra_inputs.claude_release }}"
   handlers:
     # The installed OS trust extractor applies the selected CA anchor.
     # Justification: ../README.md#architecture.
@@ -372,11 +378,6 @@
       ansible.builtin.command: update-ca-trust extract
       changed_when: true
   tasks:
-    - name: Load the same AIOps account and Claude release as the MCP jobs
-      ansible.builtin.include_vars:
-        file: "{{ usecase_secrets_dir }}/inventory/group_vars/claude_tra.yml"
-        name: aiops_tra_inputs
-
     - name: Check the connected guest before changing its configuration
       ansible.builtin.setup:
         gather_subset: ["!all", "!min", platform, distribution]
@@ -389,12 +390,12 @@
           - ansible_facts.distribution == 'RedHat'
           - ansible_facts.distribution_major_version == '9'
           - ansible_facts.architecture == 'x86_64'
-          - agentic_user is match('^[a-z_][a-z0-9_-]*\Z')
-          - agentic_user not in ['root', 'nobody']
+          - agentic_user == 'ccng'
+          - agentic_home == '/home/ccng'
           - agentic_claude_release.url is match('^https://')
           - agentic_claude_release.sha256 is match('^[0-9a-f]{64}\Z')
         quiet: true
-        fail_msg: Require the selected TRA on RHEL 9 x86_64, a normal account and a pinned HTTPS release.
+        fail_msg: Require the selected TRA on RHEL 9 x86_64, ccng with /home/ccng and a pinned HTTPS release.
 
     - name: Read the existing TRA account if present
       ansible.builtin.getent:

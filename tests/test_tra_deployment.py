@@ -86,10 +86,21 @@ class TraDeploymentTests(unittest.TestCase):
             (collection / "plugins/modules" / (name + ".py")).write_text(
                 "# Test-only module marker; execution uses the action substitute.\n")
         (collection / "plugins/lookup/controller_api.py").write_text("""
+import json
+from pathlib import Path
 from ansible.plugins.lookup import LookupBase
 class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         if terms[0] == 'job_templates':
+            if kwargs['query_params']['name'] == 'Deploy Command Center NG':
+                user = variables.get('fixture_ccng_user', 'ccng')
+                if Path(variables['fixture_log']).exists():
+                    user = variables.get('fixture_changed_user', user)
+                settings = {'protected': 'synthetic-private-value'}
+                if user is not None:
+                    settings['command_center_user'] = user
+                return [dict(id=11, extra_vars=json.dumps(settings), ask_inventory_on_launch=True,
+                             ask_credential_on_launch=True, ask_variables_on_launch=variables.get('fixture_prompt', False))]
             return [dict(id=10, extra_vars={'usecase_target_aap': variables.get('fixture_target', variables['usecase_target_aap'])},
                          ask_tags_on_launch=True, survey_enabled=True, job_tags='', skip_tags='')]
         return [dict(spec=[dict(variable='deployment_version')])]
@@ -97,7 +108,7 @@ class LookupModule(LookupBase):
         (collection / "galaxy.yml").write_text(
             "namespace: ansible\nname: controller\nversion: 0.0.0\n")
         self.inventory = self.work / "inventory"
-        self.inventory.write_text("localhost ansible_connection=local\n")
+        self.inventory.write_text("localhost ansible_connection=local\n[claude_tra]\ntra claude_agent_user=ccng\n")
         self.log = self.work / "events.json"
         self.values = {
             "fixture_log": str(self.log),
@@ -150,12 +161,29 @@ class LookupModule(LookupBase):
         ccng = launches[-1]["arguments"]
         self.assertEqual(ccng["inventory"], "AIOps Inventory")
         self.assertEqual(ccng["limit"], "tra")
+        self.assertNotIn("extra_vars", ccng)
+        self.assertNotIn("synthetic-private-value", result.stdout + result.stderr)
         self.assertEqual(ccng["credentials"],
                          ["AIOps Guest SSH", "Command Center NG Codex login"])
         self.assertEqual(sum(event["template"] == JOBS[-1] for event in launches), 1)
         for event in events:
             self.assertTrue(event["arguments"]["validate_certs"] if event["event"] == "launch"
                             else event["validate_certs"])
+
+    def test_wrong_tra_or_installer_user_stops_before_provisioning(self):
+        for values in ({"fixture_ccng_user": "other"}, {"fixture_ccng_user": None},
+                       {"fixture_prompt": True}, {"claude_agent_user": "other"}):
+            with self.subTest(values=values):
+                result, events = self.run_play(values)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(events, [])
+                self.assertNotIn("synthetic-private-value", result.stdout + result.stderr)
+
+    def test_installer_account_change_during_provisioning_stops_ccng(self):
+        result, events = self.run_play({"fixture_changed_user": "other"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual([event["template"] for event in events if event["event"] == "launch"], JOBS[:-1])
+        self.assertNotIn("synthetic-private-value", result.stdout + result.stderr)
 
     def test_only_selected_integrations_run_after_core_and_before_ccng(self):
         for linux, zabbix, selected in ((False, False, []), (True, False, [JOBS[2]]),
@@ -231,15 +259,25 @@ class LookupModule(LookupBase):
         fixture.write_text("---\n[]\n")
         args["url"] = fixture.as_uri()
         args["checksum"] = "sha256:" + hashlib.sha256(fixture.read_bytes()).hexdigest()
-        values = {"usecase_secrets_dir": str(self.work),
+        private = self.work / "private"
+        private.mkdir()
+        values = {"usecase_secrets_dir": str(private),
                   "autodeploy_vault": {"vaulted_github_token_setup_agentic_dev_environment": "fixture"},
                   "aiops_infra_rhel_vms": [{"name": self.values["aiops_tra_vm_name"]}]}
         self.inventory.write_text("localhost ansible_connection=local\n[tra]\ntra-aiops-v91\n")
         play = [{**plays[0], "tasks": [source]}]
-        output = self.work / "tra-common.yml"
+        output = private / "tra-common.yml"
         result, _ = self.run_play(values, play=play)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(output.exists())
+        inputs = private / "inventory/group_vars"
+        inputs.mkdir(parents=True)
+        account = inputs / "claude_tra.yml"
+        account.write_text("claude_agent_user: other\n")
+        result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+        account.write_text("claude_agent_user: ccng\n")
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(output.read_bytes(), fixture.read_bytes())
@@ -253,10 +291,14 @@ class LookupModule(LookupBase):
         plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
         prepare = next(play for play in plays if play["name"] == "Let the TRA reach the target AAP's MCP server")
         tasks = prepare["tasks"]
-        # Keep the actual input, guards and include. Replace all remote facts
+        # Exercise the real controller loader and pass its values to the TRA.
+        source_block = next(task for task in plays[0]["tasks"]
+                            if task["name"] == "Prepare the shared TRA source only for the selected runtime guest")
+        loader = next(task for task in source_block["block"] if "ansible.builtin.include_vars" in task)
+        load_play = {**plays[0], "tasks": [loader]}
+        # Keep the actual guards and include. Replace all remote facts
         # with fixture data and the shared tasks with an unprivileged marker.
         prepare["tasks"] = [task for task in tasks if task["name"] in {
-            "Load the same AIOps account and Claude release as the MCP jobs",
             "Require the selected RHEL TRA and a pinned Claude release",
             "Keep the existing TRA account and home",
             "Apply the verified shared TRA tasks on the selected guest"}]
@@ -267,24 +309,24 @@ class LookupModule(LookupBase):
         inputs = source / "inventory/group_vars"
         inputs.mkdir(parents=True)
         (inputs / "claude_tra.yml").write_text(yaml.safe_dump({
-            "claude_agent_user": "fixture",
+            "claude_agent_user": "ccng",
             "claude_release": {"url": "https://example.invalid/claude", "sha256": "a" * 64}}))
         marker = self.work / "applied"
         (source / "tra-common.yml").write_text(yaml.safe_dump([{
             "name": "Record synthetic common task execution",
             "ansible.builtin.copy": {"content": "{{ agentic_user }} {{ agentic_home }}",
                                      "dest": str(marker), "mode": "0600"}}]))
-        for hostname, home, allowed in (("other", "/home/fixture", False),
+        for hostname, home, allowed in (("other", "/home/ccng", False),
                                         ("tra-aiops-v91", "/other", False),
-                                        ("tra-aiops-v91", "/home/fixture", True)):
+                                        ("tra-aiops-v91", "/home/ccng", True)):
             with self.subTest(host=hostname, home=home):
                 facts = {"hostname": hostname, "distribution": "RedHat", "distribution_major_version": "9",
-                         "architecture": "x86_64", "getent_passwd": {"fixture": ["x", "1000", "1000", "", home]}}
+                         "architecture": "x86_64", "getent_passwd": {"ccng": ["x", "1000", "1000", "", home]}}
                 result, _ = self.run_play({"usecase_secrets_dir": str(source), "ansible_facts": facts},
-                                          play=[prepare], tags="aiops_tra_prepare")
+                                          play=[load_play, prepare], tags="aiops_tra_prepare")
                 self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
                 self.assertEqual(marker.exists(), allowed)
-        self.assertEqual(marker.read_text(), "fixture /home/fixture")
+        self.assertEqual(marker.read_text(), "ccng /home/ccng")
 
     def test_full_infra_leaves_tra_for_the_control_job_and_skips_early_connection(self):
         plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())

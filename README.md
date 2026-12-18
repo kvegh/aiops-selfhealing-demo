@@ -1,15 +1,19 @@
 # AIOps self-healing demo
 
-Source **2.10.0** pairs with private AIOps **0.18.0**, private Setup **0.8.0**
+Source **2.10.1** pairs with private AIOps **0.18.1**, private Setup **0.8.1**
 and Base **1.14.0** or later with saved-MAC support. The [TRA deployment](#deploy-only-the-tra)
 shares account and Claude installation with TRA-dev. AIOps requires a connection
 to the deploying AAP and selects both optional Linux and Zabbix integrations.
 AutoDeploy's **Deploy TRA-dev VM** selects neither optional integration.
 
-Local tests passed for 10 TRA control cases, 10 Claude layout and result
-checks and two private template and workflow checks. Strict offline production
-lint passed for the control and infrastructure playbooks. Full MCP lint still
-needs the missing `community.zabbix` collection. The local Controller collection
+The TRA, Claude and Command Center NG (CCNG) must use the same local account,
+`ccng`, with home `/home/ccng`. Apply the matching private configuration and
+synchronize the AIOps inventory before deployment. An older installation
+under a different account needs separate migration. No account is renamed.
+
+Local checks passed for 12 TRA control cases and 10 Claude layout and result
+cases. Strict offline production lint reported no rule findings in 19 files.
+Full MCP lint still needs `community.zabbix`. The local Controller collection
 was 4.8.8. Verify the declared 4.8.11 on the target. Live deployment, repeat
 execution, recovery, browser sign-in and formal acceptance remain open.
 
@@ -264,7 +268,7 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-The current public **2.10.0** and private **0.18.0** pair retains the project label.
+The current public **2.10.1** and private **0.18.1** pair retains the project label.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
@@ -398,8 +402,8 @@ Claude's permissions (dontAsk, MCP allow list, deny list) are in the agent
 account's user settings too: Claude Code ignores the allow rules of an
 untrusted workspace, and headless runs never show the trust dialog.
 
-Fresh CCNG 2.x and AIOps share one account and managed layout. The private
-inventory defines `claude_workspace_root` as that account's `ccng-wd`,
+Fresh CCNG 2.x and AIOps share the `ccng` account and managed layout. The private
+inventory defines `claude_workspace_root` as `/home/ccng/ccng-wd`,
 `claude_config_dir` beneath it as `claude`, and `claude_workspace` beneath
 `projects`. Deployment writes `settings.json` to `claude_config_dir`; both the
 MCP handshake and EDA-launched Claude set `CLAUDE_CONFIG_DIR` to that same path.
@@ -518,13 +522,21 @@ After a content rerun that recreates the Event Stream (new URL), run
 
 ## Deploy only the TRA
 
-Run **AIOps - Deploy TRA** on the selected, configured AAP. Its existing
-**AIOps AAP API** credential launches the target-local prerequisite with
+Run **AIOps - Deploy TRA** on the selected, configured AAP. Before provisioning,
+the job checks the `tra` inventory host and **Deploy Command Center NG**.
+The inventory must set `claude_agent_user` to `ccng`. The installer must set
+`command_center_user` to `ccng` in its saved extra variables and disable the
+variables prompt. If a check fails, correct the owning configuration, apply
+it and synchronize the inventory. Do not pass an account override.
+
+The existing **AIOps AAP API** credential launches the target-local prerequisite with
 `tags: aiops_tra_prepare` and the selected `deployment_version`. It verifies
 the prerequisite's fixed target and launch form first. The prerequisite reads
 its saved private guest and uses the shared Base jobs for that exact guest.
 
-1. The controller downloads only `playbooks/tasks/tra-common.yml` from the
+1. The controller loads `inventory/group_vars/claude_tra.yml` from the private
+   AIOps checkout. It checks the account again so a stale inventory cannot
+   hide a different saved value. It downloads only `playbooks/tasks/tra-common.yml` from the
    pinned private Setup commit with the existing reader. It checks SHA-256
    before provisioning. Redirects receive no authorization header. The
    prerequisite removes the file with its private checkout. On the selected
@@ -540,7 +552,9 @@ its saved private guest and uses the shared Base jobs for that exact guest.
    and leaves existing entries intact. Run the jobs in sequence because they
    update the same files. Zabbix uses its API and reuses the saved read-only
    token for the same endpoint. An ambiguous token or mismatched endpoint stops setup.
-4. **Deploy Command Center NG** runs once after all selected checks succeed.
+4. The parent reads the installer template again before it starts **Deploy
+   Command Center NG**. A changed account stops installation. The parent
+   supplies the selected inventory, limit and credentials without extra variables.
 
 The AAP target remains rendered during private CaC application. CCNG keeps its
 existing AIOps inventory, TRA limit, guest Machine credential and Codex-login
@@ -569,8 +583,10 @@ Temporary Controller lookup/action substitutes return synthetic bindings and
 record synthetic jobs because these checks must not contact AAP or launch work. They verify exact
 selector-only inputs, child order, successful waits, failure/cancellation/launch
 refusal, all four MCP selections, single CCNG execution and TRA exclusion from
-ordinary provisioning. Local fixtures test the actual download checksum, tagged
-include and refusal of a wrong hostname or home. No alternative runtime framework or
+ordinary provisioning. Local fixtures test the actual private input loader,
+download checksum, tagged include and refusal of a wrong hostname or home.
+They also check the inventory and installer accounts, missing settings and
+a template change during preparation. No alternative runtime framework or
 controller collection is shipped. The substitutes do not verify the real
 certified modules, API permissions, credentials or deployed behavior; those
 remain live acceptance checks. No extra collection, tool or dependency is added.
@@ -813,7 +829,7 @@ installation or live operation is authorized by the source-test commands.
 
 Earlier verification passed 11 entry cases, four owner-reader cases, nine
 shared-VM cases and the original six TRA control cases. The expanded control
-suite now passes 10 cases. The earlier strict offline production
+suite now passes 12 cases. The earlier strict offline production
 lint passed 16 traversed files with no findings. The 20-method legacy lifecycle
 suite initially had two obsolete role-structure assertions; both pass after
 updating the same selection/order checks. Four unchanged XML/provider test
