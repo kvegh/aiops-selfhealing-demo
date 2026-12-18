@@ -1,11 +1,50 @@
-# AIOps review evidence — 2026-12-17 CET
+# AIOps review evidence
 
-**Incomplete source review. This is not a successful review report or acceptance.**
-No full AAP functionality confirmation is available. The final complete AAP test
-is mandatory and has not been authorized or run for this review. A separate
-TRA/AutoDeploy test grants no AIOps deployment authority.
+## Review findings and improvements
+
+**18 December 2026 CET · Source reviewed in part. Formal acceptance remains open.**
+This update covers the findings through AIOps 2.10.0 (`572b90a`) and the
+target readiness checks. The [original assessment](#exact-baseline-and-scope)
+below records the earlier versions, tools and limits. Its references to
+`claude-mcp.yml` and key scanning describe the earlier implementation.
+
+### Before deployment
+
+| Finding | Effect and verification needed |
+| --- | --- |
+| Shared Hub requirements | Replacing the two remote requirement lists with the AIOps lists would drop five existing requirements. No removal was observed. The paired `additive-hub-yfif` branches implement the approved merge in AutoDeploy 1.21.0 (`e200146`) and AIOps configuration 0.19.0. Verify that every original version remains after synchronization and that a second run makes no change. The branches have not run on the target. |
+| Six missing collection versions | The target Hub served 8 of the 14 [required versions](../collections/requirements.yml). Verify the six versions below from the correct repositories and confirm that project synchronization succeeds. Moving the requirements earlier in configuration fixed the order only. |
+| Missing launch option | The deployment catalog and launch form did not offer AIOps. Verify that the catalog entry appears in the form and selects the intended workflow before launch. |
+| SSH host identity | [Infrastructure setup](../playbooks/aap-infra.yml) disables host key checks. The [Linux MCP task](../playbooks/tasks/claude-linux-mcp.yml) now reads the guest key through inventory and enables strict checking for later connections. The first connection still needs a trusted key. Verify the complete path, including inventory and Base settings, and test rejection of a changed key. |
+| Host memory | Planned guest allocations leave little memory for the host if all guests use their full allocation. Check actual free memory, peak demand and host overhead together before launch. No memory failure was observed. |
+
+The missing pins were `ansible.netcommon 8.8.0`, `ansible.utils 6.1.1`,
+`community.zabbix 4.3.0`, `community.mysql 4.3.0`,
+`community.postgresql 5.1.3` and `community.windows 3.3.0`.
+
+### Corrections and remaining checks
+
+- **Corrected in source.** The Claude job could report success after exit
+  codes 1 and 124. Version 2.9.1 requires a zero exit code. Regression tests
+  reproduced the defect and verified the fix. Version 2.9.2 documents the
+  webhook and all 35 command and raw task sites. Version 2.10.0 separates
+  the Linux and Zabbix jobs. Its focused checks passed for 10 TRA cases,
+  10 Claude cases and two configuration cases.
+- **Test coverage.** Repeat full lint with the pinned Zabbix collection.
+  Run the four XML cases with `lxml`. Check that the [invalid UUID test](../tests/test_infra_lifecycle.py)
+  fails for the expected validation error even when all dependencies are present.
+  Record APME analysis results and resolve the [other evidence gaps](#tools-completed-checks-and-missing-evidence).
+- **Runtime and acceptance.** The target image check does not establish
+  which collections a job loads. Verify the execution environment and
+  resolved versions inside the job, including `ansible.controller 4.8.11`.
+  Local checks used 4.8.8. Complete the full deployment, browser sign-in,
+  incident recovery and repeat run on the same reviewed revisions.
+  The proposed acceptance scope below describes the evidence to collect.
 
 ## Exact baseline and scope
+
+The remainder records the 17 December 2026 CET assessment. At that time the
+full AAP test had neither approval nor results for this review.
 
 - Public executable correction: `ebc18e7b86ba66ae0e46a42ba810fcac9eaf86ac`, version
   2.9.1. Base integration is `49109f827562f391524bcda6f26a4a578800332a`.

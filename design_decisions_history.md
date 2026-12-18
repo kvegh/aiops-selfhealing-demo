@@ -1,5 +1,14 @@
 # Design decisions history
 
+## Keep improvements with the review evidence — 2026-12-18 10:25 CET
+
+The user requested the AIOps findings in the existing review document if
+available. Keeping the current findings above the dated assessment preserves
+the evidence for earlier revisions and avoids a second improvement list.
+The update distinguishes the 2.10.0 changes (`572b90a`) from the separate
+collection merge and the outstanding target checks. Documentation only.
+No runtime change, deployment or formal acceptance.
+
 ## Share TRA preparation and separate the MCP jobs — 2026-12-18 CET
 
 The user selected a required connection to the AAP that deploys the guest.

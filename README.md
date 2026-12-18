@@ -1,5 +1,8 @@
 # AIOps self-healing demo
 
+See the [review findings and improvements](docs/review-evidence-2026-12-17.md#review-findings-and-improvements)
+for verified corrections, deployment risks and remaining acceptance checks.
+
 Source **2.10.0** pairs with private AIOps **0.18.0**, private Setup **0.8.0**
 and Base **1.14.0** or later with saved-MAC support. The [TRA deployment](#deploy-only-the-tra)
 shares account and Claude installation with TRA-dev. AIOps requires a connection
