@@ -18,8 +18,10 @@ provisioning. The existing `ansible.posix` 2.2.2 dependency supplies
 All 12 offline TRA control tests passed. A synthetic shared task read the
 selected administrator through the rendered routing context. Strict offline
 production lint passed for 16 files. These checks do not verify the deployed
-collection, SSH login, sudo access or repeat deployment. Publication and
-implementation commit confirmation are pending.
+collection, SSH login, sudo access or repeat deployment.
+
+Implementation 72c1e63b75740c6b435c3cb78928a54309c10b7f was verified on branch
+tra-ssh-access-wx3i. Verified the pinned Setup file and its SHA-256.
 
 ## Use the same local account for Claude and CCNG — 2026-12-18 CET
 
