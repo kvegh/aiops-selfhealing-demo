@@ -1,7 +1,7 @@
 # AIOps quick overview
 
-Source **2.11.0** targets the existing one-AAP demo design. Pair private AIOps
-0.18.1 and Setup 0.9.0 with matching Base optional saved-MAC support. See the
+Source **2.11.1** targets the existing one-AAP demo design. Pair private AIOps
+0.18.2 and Setup 0.9.1 with matching Base optional saved-MAC support. See the
 [README](README.md) for credentials, procedures and verification limits.
 
 1. Private CaC prepares the existing Hub pins in `usecase-infra` before the

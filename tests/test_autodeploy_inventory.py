@@ -44,7 +44,13 @@ class AutoDeployInventoryTests(unittest.TestCase):
             source = work / "shared-inventory.yml"
             source.write_text(yaml.safe_dump({"all": {} if missing else {"vars": shared}}))
             inventory = "localhost,"
+            loaders = []
             if filename == "aap-infra.yml":
+                access = {key: shared.pop(key) for key in ("host_automation_user", "host_authorized_keys")}
+                (work / "credentials").mkdir()
+                (work / "credentials/access.yml").write_text(yaml.safe_dump(access))
+                loaders.append(next(task for task in play["tasks"]
+                                    if task["name"] == "Load the protected AutoDeploy accounts and authorized keys"))
                 inventory_path = work / "hosts.yml"
                 inventory_path.write_text(yaml.safe_dump({"all": {
                     "vars": {"dns_zone": "wrong-owner.invalid"},
@@ -58,10 +64,11 @@ class AutoDeployInventoryTests(unittest.TestCase):
                 "name": "Verify only the existing shared inventory reader",
                 "hosts": "localhost", "connection": "local", "gather_facts": False,
                 "vars": {"autodeploy_secrets_dir": str(work),
+                         "vaulted_aiops_automation_user": "demo-agent",
                          "aiops_infra_autodeploy_inventory": {"file": source.name},
                          "legacy_ssh_key": {"path": "/tmp/fixture-unused-ssh-key"},
                          "aiops_owner_name": "selected-owner", "usecase_target_aap": "aap27-v91"},
-                "tasks": [copy.deepcopy(load), copy.deepcopy(select),
+                "tasks": [*loaders, copy.deepcopy(load), copy.deepcopy(select),
                           {"name": "Require the unchanged consumer values",
                            "ansible.builtin.assert": {"that": expected}}],
             }

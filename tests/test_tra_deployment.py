@@ -93,7 +93,7 @@ class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         if terms[0] == 'job_templates':
             if kwargs['query_params']['name'] == 'Deploy Command Center NG':
-                user = variables.get('fixture_ccng_user', 'ccng')
+                user = variables.get('fixture_ccng_user', 'fixture-agent')
                 if Path(variables['fixture_log']).exists():
                     user = variables.get('fixture_changed_user', user)
                 settings = {'protected': 'synthetic-private-value'}
@@ -108,7 +108,7 @@ class LookupModule(LookupBase):
         (collection / "galaxy.yml").write_text(
             "namespace: ansible\nname: controller\nversion: 0.0.0\n")
         self.inventory = self.work / "inventory"
-        self.inventory.write_text("localhost ansible_connection=local\n[claude_tra]\ntra claude_agent_user=ccng\n")
+        self.inventory.write_text("localhost ansible_connection=local\n[claude_tra]\ntra claude_agent_user=fixture-agent aiops_tra_service_user=fixture-agent aiops_automation_user=fixture-automation\n")
         self.log = self.work / "events.json"
         self.values = {
             "fixture_log": str(self.log),
@@ -158,12 +158,12 @@ class LookupModule(LookupBase):
         for launch in launches[1:-1]:
             self.assertNotIn("extra_vars", launch["arguments"])
             self.assertNotIn("credentials", launch["arguments"])
-        ccng = launches[-1]["arguments"]
-        self.assertEqual(ccng["inventory"], "AIOps Inventory")
-        self.assertEqual(ccng["limit"], "tra")
-        self.assertNotIn("extra_vars", ccng)
+        installer = launches[-1]["arguments"]
+        self.assertEqual(installer["inventory"], "AIOps Inventory")
+        self.assertEqual(installer["limit"], "tra")
+        self.assertNotIn("extra_vars", installer)
         self.assertNotIn("synthetic-private-value", result.stdout + result.stderr)
-        self.assertEqual(ccng["credentials"],
+        self.assertEqual(installer["credentials"],
                          ["AIOps Guest SSH", "Command Center NG Codex login"])
         self.assertEqual(sum(event["template"] == JOBS[-1] for event in launches), 1)
         for event in events:
@@ -262,39 +262,44 @@ class LookupModule(LookupBase):
         private = self.work / "private"
         private.mkdir()
         owner = self.work / "owner"
-        access = owner / "inventory/group_vars/all/access.yml"
+        access = owner / "credentials/access.yml"
         access.parent.mkdir(parents=True)
+        access.write_text("tra_service_user: fixture-agent\n")
         values = {"usecase_secrets_dir": str(private),
+                  "vaulted_aiops_tra_service_user": "fixture-agent",
                   "autodeploy_secrets_dir": str(owner),
                   "autodeploy_vault": {"vaulted_github_token_setup_agentic_dev_environment": "fixture"},
                   "aiops_infra_rhel_vms": [{"name": self.values["aiops_tra_vm_name"]}]}
         self.inventory.write_text("localhost ansible_connection=local\n[tra]\ntra-aiops-v91\n")
-        play = [{**plays[0], "tasks": [source]}]
+        owner_tasks = [task for task in plays[0]["tasks"] if task["name"] in {
+            "Require a regular AutoDeploy access file in the owner checkout",
+            "Load the protected AutoDeploy accounts and authorized keys"}]
+        play = [{**plays[0], "tasks": [*owner_tasks, source]}]
         output = private / "tra-common.yml"
         result, _ = self.run_play(values, play=play)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(output.exists())
         inputs = private / "inventory/group_vars"
-        (inputs / "all").mkdir(parents=True)
+        inputs.mkdir(parents=True)
+        (private / "credentials").mkdir()
         # A file in the use case must never substitute for the owner's file.
-        (inputs / "all/access.yml").write_text("{}\n")
+        (private / "credentials/access.yml").write_text("{}\n")
         account = inputs / "claude_tra.yml"
-        access.write_text("{}\n")
         account.write_text("claude_agent_user: other\n")
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
-        account.write_text("claude_agent_user: ccng\n")
+        account.write_text('claude_agent_user: "{{ aiops_tra_service_user }}"\n')
         access.unlink()
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
-        access.symlink_to(inputs / "all/access.yml")
+        access.symlink_to(private / "credentials/access.yml")
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
         access.unlink()
-        access.write_text("{}\n")
+        access.write_text("tra_service_user: fixture-agent\n")
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(output.read_bytes(), fixture.read_bytes())
@@ -312,7 +317,9 @@ class LookupModule(LookupBase):
         source_block = next(task for task in plays[0]["tasks"]
                             if task["name"] == "Prepare the shared TRA source only for the selected runtime guest")
         loader = next(task for task in source_block["block"] if "ansible.builtin.include_vars" in task)
-        load_play = {**plays[0], "tasks": [loader]}
+        access_loader = next(task for task in plays[0]["tasks"]
+                             if task["name"] == "Load the protected AutoDeploy accounts and authorized keys")
+        load_play = {**plays[0], "tasks": [access_loader, loader]}
         # Keep the actual guards and include. Replace all remote facts
         # with fixture data and the shared tasks with an unprivileged marker.
         prepare["tasks"] = [task for task in tasks if task["name"] in {
@@ -324,9 +331,9 @@ class LookupModule(LookupBase):
         self.inventory.write_text("[tra]\ntra-aiops-v91 ansible_connection=local\n")
         source = self.work / "inventory-source"
         owner = self.work / "owner"
-        access = owner / "inventory/group_vars/all/access.yml"
+        access = owner / "credentials/access.yml"
         access.parent.mkdir(parents=True)
-        access.write_text("tra_admin: {name: fixture-admin}\n")
+        access.write_text("tra_admin: {name: fixture-admin}\ntra_service_user: fixture-agent\n")
         wrapper = yaml.safe_load((ROOT / "playbooks/deploy-infrastructure.yml").read_text())
         routing = next(task for task in wrapper[0]["tasks"][1]["block"]
                        if task["name"] == "Write only routing context for the native child")
@@ -338,23 +345,23 @@ class LookupModule(LookupBase):
         inputs = source / "inventory/group_vars"
         inputs.mkdir(parents=True)
         (inputs / "claude_tra.yml").write_text(yaml.safe_dump({
-            "claude_agent_user": "ccng",
+            "claude_agent_user": "fixture-agent",
             "claude_release": {"url": "https://example.invalid/claude", "sha256": "a" * 64}}))
         marker = self.work / "applied"
         (source / "tra-common.yml").write_text(yaml.safe_dump([{
             "name": "Read the controller's synthetic AutoDeploy access settings",
-            "ansible.builtin.include_vars": {"file": "{{ autodeploy_secrets_dir }}/inventory/group_vars/all/access.yml",
+            "ansible.builtin.include_vars": {"file": "{{ autodeploy_secrets_dir }}/credentials/access.yml",
                                              "name": "fixture_access"}}, {
             "name": "Record synthetic common task execution",
             "ansible.builtin.copy": {"content": "{{ agentic_user }} {{ agentic_home }} {{ fixture_access.tra_admin.name }}",
                                      "dest": str(marker), "mode": "0600"}}]))
-        for hostname, home, allowed in (("other", "/home/ccng", False),
+        for hostname, home, allowed in (("other", "/home/fixture-agent", False),
                                         ("tra-aiops-v91", "/other", False),
-                                        ("tra-aiops-v91", "/home/ccng", True)):
+                                        ("tra-aiops-v91", "/home/fixture-agent", True)):
             with self.subTest(host=hostname, home=home):
                 facts = {"hostname": hostname, "distribution": "RedHat", "distribution_major_version": "9",
-                         "architecture": "x86_64", "getent_passwd": {"ccng": ["x", "1000", "1000", "", home]}}
-                result, _ = self.run_play({**context, "ansible_facts": facts},
+                         "architecture": "x86_64", "getent_passwd": {"fixture-agent": ["x", "1000", "1000", "", home]}}
+                result, _ = self.run_play({**context, "ansible_facts": facts, "vaulted_aiops_tra_service_user": "fixture-agent"},
                                           play=[load_play, prepare], tags="aiops_tra_prepare")
                 self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
                 self.assertEqual(marker.exists(), allowed)

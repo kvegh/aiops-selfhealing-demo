@@ -1,6 +1,6 @@
 # AIOps self-healing demo
 
-Source **2.11.0** pairs with private AIOps **0.18.1**, private Setup **0.9.0**
+Source **2.11.1** pairs with private AIOps **0.18.2**, private Setup **0.9.1**
 and Base **1.14.0** or later with saved-MAC support. The [TRA deployment](#deploy-only-the-tra)
 shares account and Claude installation with TRA-dev. AIOps requires a connection
 to the deploying AAP and selects both optional Linux and Zabbix integrations.
@@ -13,12 +13,12 @@ under a different account needs separate migration. No account is renamed.
 
 The personal SSH administrator is separate from the service and automation
 accounts. Use the [AutoDeploy access settings](#tra-administrator-access)
-before running the TRA job. The encrypted AutoDeploy inputs and the
-job bindings are still pending. Do not deploy this branch yet.
+before running the TRA job. Apply matching AutoDeploy and CCNG settings
+and synchronize the AIOps inventory. Live alignment remains unverified.
 
-All 12 TRA control cases passed with synthetic inputs. Strict offline
-production lint reported no rule findings in 16 files. The preceding release
-also passed 10 Claude layout and result cases.
+All 12 TRA control cases, 10 Claude layout and result cases and four inventory
+reader cases passed with synthetic inputs. Strict offline production lint
+reported no rule findings in 15 files for the infrastructure and control jobs.
 Full MCP lint still needs `community.zabbix`. The local Controller collection
 was 4.8.8. Verify the declared 4.8.11 on the target. Live deployment, repeat
 execution, recovery, browser sign-in and formal acceptance remain open.
@@ -274,7 +274,7 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-The current public **2.11.0** and private **0.18.1** pair retains the project label.
+The current public **2.11.1** and private **0.18.2** pair retains the project label.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
@@ -408,8 +408,8 @@ Claude's permissions (dontAsk, MCP allow list, deny list) are in the agent
 account's user settings too: Claude Code ignores the allow rules of an
 untrusted workspace, and headless runs never show the trust dialog.
 
-Fresh CCNG 2.x and AIOps share the `ccng` account and managed layout. The private
-inventory defines `claude_workspace_root` as `/home/ccng/ccng-wd`,
+Fresh CCNG 2.x and AIOps share the selected service account and managed layout. The private
+inventory defines `claude_workspace_root` as `/home/<service-account>/ccng-wd`,
 `claude_config_dir` beneath it as `claude`, and `claude_workspace` beneath
 `projects`. Deployment writes `settings.json` to `claude_config_dir`; both the
 MCP handshake and EDA-launched Claude set `CLAUDE_CONFIG_DIR` to that same path.
@@ -530,8 +530,8 @@ After a content rerun that recreates the Event Stream (new URL), run
 
 Run **AIOps - Deploy TRA** on the selected, configured AAP. Before provisioning,
 the job checks the `tra` inventory host and **Deploy Command Center NG**.
-The inventory must set `claude_agent_user` to `ccng`. The installer must set
-`command_center_user` to `ccng` in its saved extra variables and disable the
+The inventory and installer must agree on the service account from CaC.
+The installer must set `command_center_user` in its saved extra variables and disable the
 variables prompt. If a check fails, correct the owning configuration, apply
 it and synchronize the inventory. Do not pass an account override.
 
@@ -580,9 +580,11 @@ checks on the selected target.
 ### TRA administrator access
 
 Both TRA launchers use the same private AutoDeploy file,
-`inventory/group_vars/all/access.yml`. The AIOps wrapper supplies the owner
+`credentials/access.yml`, encrypted as a whole file. The AIOps wrapper supplies the owner
 checkout as `autodeploy_secrets_dir` to the native child. Shared Setup reads
-the file on the controller. No extra launch input or AIOps copy is needed.
+the file on the controller. The prerequisite checks the private AIOps
+automation and service logins against `host_automation_user` and
+`tra_service_user` before provisioning. No extra launch input is needed.
 Before provisioning, the TRA path rejects a missing file or a file symlink.
 
 In AutoDeploy, `tra_admin.name` selects a personal wheel member in
@@ -796,9 +798,9 @@ private companion repository `aiops-selfhealing-demo-secrets`:
 - `inventory/`: hosts and variables of the AAP inventory *AIOps Inventory*.
   AAP reads them through the inventory source *AIOps Inventory from Git* with
   update on launch, so a pushed value is used by the next job without a CaC
-  apply. The selected demo VM name is an inventory-level CaC variable, rendered
-  for the target during content apply; changing that binding requires a CaC
-  apply. No vault values there (secrets live in credentials).
+  apply. The selected demo VM name and login names are inventory-level CaC
+  variables. Changing them requires a CaC apply. Keep Vault tags outside
+  the Git inventory. The controller receives ordinary login variables.
 - Website job templates (Enable/Disable, Simulate Website Outage, Restore
   Website Content, Arm Demo Button) start without any sync: they use the
   small CaC inventory *AIOps Website* (hypervisor only, no inventory
@@ -820,7 +822,7 @@ repository, never copied.
 ## Shared AutoDeploy inventory and source checks
 
 The active infrastructure child reads the selected owner's native `inventory/`
-hostvars and `credentials/all_creds.yml` from the existing owner checkout.
+hostvars, `credentials/access.yml` and `credentials/all_creds.yml` from the existing owner checkout.
 It requires the target AAP's `vm_hypervisor` to match the unique CMDB owner.
 The old `all.vars` file reader survives only in manual `zabbix-legacy.yml`;
 that legacy entry is not part of this current-Base deployment path.

@@ -33,21 +33,23 @@
           - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])\Z')
           - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
           - groups.get('claude_tra', []) == ['tra']
-          - hostvars['tra'].claude_agent_user == 'ccng'
+          - hostvars['tra'].claude_agent_user == hostvars['tra'].aiops_tra_service_user
+          - hostvars['tra'].aiops_tra_service_user is match('^[a-z_][a-z0-9_-]{0,31}\Z')
+          - hostvars['tra'].aiops_tra_service_user not in ['root', 'nobody', hostvars['tra'].aiops_automation_user]
           - tra_gateway.startswith('https://' ~ usecase_target_aap.replace('-', '.') ~ '.')
           - tra_api_token | trim | length > 0
           - tra_linux_mcp is boolean
           - tra_zabbix_mcp is boolean
         quiet: true
-        fail_msg: Require the selected TRA with the ccng account, target AAP, both MCP booleans and the AIOps AAP API credential.
+        fail_msg: Require the selected TRA with the protected service account, target AAP, both MCP booleans and the AIOps AAP API credential.
 
     - name: Require the fixed CCNG account before provisioning the TRA
       ansible.builtin.assert:
         that:
           - tra_ccng_template.ask_variables_on_launch is false
-          - (tra_ccng_template.extra_vars | from_yaml).command_center_user == 'ccng'
+          - (tra_ccng_template.extra_vars | from_yaml).command_center_user == hostvars['tra'].aiops_tra_service_user
         quiet: true
-        fail_msg: Deploy Command Center NG must specify ccng without a variables prompt.
+        fail_msg: Deploy Command Center NG must use the selected service account without a variables prompt.
 
     - name: Read the target-local prerequisite before starting runtime work
       ansible.builtin.set_fact:
@@ -158,9 +160,9 @@
       ansible.builtin.assert:
         that:
           - tra_ccng_template.ask_variables_on_launch is false
-          - (tra_ccng_template.extra_vars | from_yaml).command_center_user == 'ccng'
+          - (tra_ccng_template.extra_vars | from_yaml).command_center_user == hostvars['tra'].aiops_tra_service_user
         quiet: true
-        fail_msg: Stop because the CCNG template no longer fixes the account to ccng.
+        fail_msg: Stop because the CCNG template no longer matches the selected service account.
 
     - name: Launch the existing CCNG installer once on the selected TRA
       ansible.controller.job_launch:

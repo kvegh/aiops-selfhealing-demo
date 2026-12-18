@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Read protected deployment accounts — 2026-12-18 CET
+
+The user requires encrypted login names in Git and permits plain login
+names in AAP inventory. Public AIOps 2.11.1 uses private AIOps 0.18.2
+and shared Setup 0.9.1 at `ba997878da3ecda9c228d6c329b5cbe524957676`.
+The infrastructure job compares protected application inputs with
+AutoDeploy's encrypted `credentials/access.yml`. The control and MCP
+jobs use the account selected by CaC. This removes fixed login names
+from the checks and preserves the existing launch forms. A login
+change requires matching CaC and an inventory sync.
+
+The 26 focused TRA, Claude and inventory tests passed with synthetic
+inputs. Strict production lint passed for 15 infrastructure and control
+files. Full MCP lint still needs the Zabbix collection. Live account
+alignment and guest deployment remain unverified. Implementation commit
+pending publication.
+
 ## Use the AutoDeploy administrator settings for TRA — 2026-12-18 CET
 
 The user selected a personal SSH administrator with the laptop public key
@@ -25,7 +42,7 @@ tra-ssh-access-wx3i. Verified the pinned Setup file and its SHA-256.
 
 ## Use the same local account for Claude and CCNG — 2026-12-18 CET
 
-The user selected `ccng` with home `/home/ccng` for TRA setup. This keeps
+The user selected one service account and home for TRA setup. This keeps
 Claude's project and sessions in the account that runs CCNG. A separate
 account would require independent session access or migration. The change
 does not move existing profiles, change credentials or rename users.

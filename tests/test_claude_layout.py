@@ -44,13 +44,15 @@ class ClaudeLayoutTests(unittest.TestCase):
 
     def render(self, value, **extra):
         variables = {
-            "claude_agent_user": "ccng",
-            "claude_workspace_root": "/home/ccng/ccng-wd",
+            "claude_agent_user": "fixture-agent",
+            "aiops_tra_service_user": "fixture-agent",
+            "aiops_automation_user": "fixture-automation",
+            "claude_workspace_root": "/home/fixture-agent/ccng-wd",
             "claude_config_dir": "{{ claude_workspace_root }}/claude",
             "claude_workspace": "{{ claude_workspace_root }}/projects/demo",
-            "claude_home": "/home/ccng",
+            "claude_home": "/home/fixture-agent",
             "claude_ssh_dir": "{{ claude_home }}/.config/linux-mcp/ssh",
-            "ansible_facts": {"getent_passwd": {"ccng": ["x", "1234"]}},
+            "ansible_facts": {"getent_passwd": {"fixture-agent": ["x", "1234"]}},
             "claude_env": self.setup["vars"]["claude_env"],
         }
         variables.update(extra)
@@ -69,7 +71,7 @@ class ClaudeLayoutTests(unittest.TestCase):
         runtime_env = self.render(runtime["environment"])
         self.assertEqual(settings_path, Path(preflight_env["CLAUDE_CONFIG_DIR"]) / "settings.json")
         self.assertEqual(runtime_env["CLAUDE_CONFIG_DIR"], preflight_env["CLAUDE_CONFIG_DIR"])
-        self.assertEqual(runtime_env["CLAUDE_CONFIG_DIR"], "/home/ccng/ccng-wd/claude")
+        self.assertEqual(runtime_env["CLAUDE_CONFIG_DIR"], "/home/fixture-agent/ccng-wd/claude")
         self.assertEqual(preflight_env["XDG_RUNTIME_DIR"], "/run/user/1234")
         self.assertEqual(runtime_env["XDG_RUNTIME_DIR"], "/run/user/1234")
         self.assertEqual(settings["ansible.builtin.template"]["mode"], "0600")
@@ -78,17 +80,17 @@ class ClaudeLayoutTests(unittest.TestCase):
         directories = self.setup_task("Create the workspace and configuration directories")
         paths = self.render(directories["loop"])
         expected = [
-            "/home/ccng/ccng-wd",
-            "/home/ccng/ccng-wd/projects",
-            "/home/ccng/ccng-wd/projects/demo",
-            "/home/ccng/ccng-wd/claude",
+            "/home/fixture-agent/ccng-wd",
+            "/home/fixture-agent/ccng-wd/projects",
+            "/home/fixture-agent/ccng-wd/projects/demo",
+            "/home/fixture-agent/ccng-wd/claude",
         ]
         self.assertEqual(paths[:4], expected)
         self.assertEqual(directories["ansible.builtin.file"]["mode"], "0700")
-        self.assertEqual(self.render(directories["become_user"]), "ccng")
+        self.assertEqual(self.render(directories["become_user"]), "fixture-agent")
 
     def test_mcp_definitions_guardrails_and_native_runs_share_project(self):
-        project = Path("/home/ccng/ccng-wd/projects/demo")
+        project = Path("/home/fixture-agent/ccng-wd/projects/demo")
         for task_name, module, filename in (
             ("Install the guardrails", "ansible.builtin.copy", "CLAUDE.md"),
             ("Write the MCP server definitions", "ansible.builtin.template", ".mcp.json"),

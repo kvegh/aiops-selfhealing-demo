@@ -74,6 +74,20 @@
         name: autodeploy_vault
       no_log: true
 
+    - name: Require a regular AutoDeploy access file in the owner checkout
+      ansible.builtin.assert:
+        that:
+          - autodeploy_secrets_dir != usecase_secrets_dir
+          - (autodeploy_secrets_dir ~ '/credentials/access.yml') is file
+          - (autodeploy_secrets_dir ~ '/credentials/access.yml') is not link
+        quiet: true
+
+    - name: Load the protected AutoDeploy accounts and authorized keys
+      ansible.builtin.include_vars:
+        file: "{{ autodeploy_secrets_dir }}/credentials/access.yml"
+        name: autodeploy_access
+      no_log: true
+
     # Use Ansible's actual per-owner inventory resolution, including group_vars
     # and host_vars. An include_vars of an old all.vars file loses that context.
     - name: Require the selected AAP and its exact inventory owner
@@ -81,6 +95,7 @@
         that:
           - usecase_infra_receipt_file is not defined
           - aiops_owner_name in groups.get('hypervisors', [])
+          - vaulted_aiops_automation_user == autodeploy_access.host_automation_user
           - usecase_target_aap in groups.get('aap_vms', [])
           - hostvars[usecase_target_aap].vm_hypervisor == aiops_owner_name
         quiet: true
@@ -100,8 +115,8 @@
         aiops_public_ipv4: "{{ shared.robot_expected_server_ip }}"
         aiops_https_port: "{{ shared.host_web_edge_https_port }}"
         aiops_ssh_port: "{{ shared.host_ssh_internal_port }}"
-        aiops_user: "{{ shared.host_automation_user }}"
-        aiops_user_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
+        aiops_user: "{{ autodeploy_access.host_automation_user }}"
+        aiops_user_keys: "{{ autodeploy_access.host_authorized_keys[autodeploy_access.host_automation_user] }}"
         aiops_ca_cert: "{{ shared.autodeploy_ca_cert }}"
       vars:
         shared: >-
@@ -165,6 +180,8 @@
     # removes it with the private checkout even if the native child fails.
     - name: Prepare the shared TRA source only for the selected runtime guest
       when: ansible_run_tags | list == ['aiops_tra_prepare']
+      vars:
+        aiops_tra_service_user: "{{ vaulted_aiops_tra_service_user }}"
       block:
         - name: Load the same AIOps account and Claude release as the MCP jobs
           ansible.builtin.include_vars:
@@ -174,10 +191,8 @@
         - name: Require one saved TRA, AutoDeploy access settings and the Setup reader
           ansible.builtin.assert:
             that:
-              - aiops_tra_inputs.claude_agent_user == 'ccng'
-              - autodeploy_secrets_dir != usecase_secrets_dir
-              - (autodeploy_secrets_dir ~ '/inventory/group_vars/all/access.yml') is file
-              - (autodeploy_secrets_dir ~ '/inventory/group_vars/all/access.yml') is not link
+              - aiops_tra_inputs.claude_agent_user == autodeploy_access.tra_service_user
+              - autodeploy_access.tra_service_user == vaulted_aiops_tra_service_user
               - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
               - groups.get('tra', []) == [aiops_tra_vm_name]
               - aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list | length == 1
@@ -189,7 +204,7 @@
           ansible.builtin.get_url:
             url: "https://api.github.com/repos/kvegh/Setup-Agentic-Dev-Environment/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}"
             dest: "{{ usecase_secrets_dir }}/tra-common.yml"
-            checksum: "sha256:c49b76b702cf7922c8b4534a9e12aa7653a4bc2b7599dc93e6e2b3e22b93e42e"
+            checksum: "sha256:619a416b96f3d4e13d52046c2248192064ee236223a1f770a4f247133f184b85"
             headers:
               Authorization: "Bearer {{ autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment }}"
               Accept: application/vnd.github.raw+json
@@ -200,7 +215,7 @@
             mode: "0600"
             timeout: 60
           vars:
-            aiops_setup_commit: "8b23844011fd42ae0d26d37e490fc9b98ad9b31f"
+            aiops_setup_commit: "ba997878da3ecda9c228d6c329b5cbe524957676"
           no_log: true
 
     - name: Initialize protected deployment-only provenance when requested
@@ -371,7 +386,7 @@
   vars:
     infra: "{{ hostvars['localhost'] }}"
     aap_fqdn: "{{ usecase_target_aap | replace('-', '.', 1) }}.{{ infra.aiops_dns_zone }}"
-    agentic_user: "{{ infra.aiops_tra_inputs.claude_agent_user }}"
+    agentic_user: "{{ infra.autodeploy_access.tra_service_user }}"
     agentic_home: "/home/{{ agentic_user }}"
     agentic_claude_release: "{{ infra.aiops_tra_inputs.claude_release }}"
   handlers:
@@ -393,12 +408,12 @@
           - ansible_facts.distribution == 'RedHat'
           - ansible_facts.distribution_major_version == '9'
           - ansible_facts.architecture == 'x86_64'
-          - agentic_user == 'ccng'
-          - agentic_home == '/home/ccng'
+          - agentic_user == infra.vaulted_aiops_tra_service_user
+          - agentic_home == '/home/' ~ agentic_user
           - agentic_claude_release.url is match('^https://')
           - agentic_claude_release.sha256 is match('^[0-9a-f]{64}\Z')
         quiet: true
-        fail_msg: Require the selected TRA on RHEL 9 x86_64, ccng with /home/ccng and a pinned HTTPS release.
+        fail_msg: Require the selected TRA on RHEL 9 x86_64, the selected account and home and a pinned HTTPS release.
 
     - name: Read the existing TRA account if present
       ansible.builtin.getent:
