@@ -23,7 +23,10 @@ for a directory. The corrected test passed with a separate checkout directory.
 Offline production lint reported no rule findings across 19 files. The missing
 Zabbix collection and an external cryptography deprecation warning remain.
 Live controller access, guest setup and CCNG session visibility remain
-unverified. Implementation commit pending publication.
+unverified.
+
+Implementation 7e2b621e6e2ede2ece7ca5b17d63f193cf8896c8 was verified on branch
+tra-ccng-user-6b5n. The pinned shared task file matched the published Setup revision and SHA-256.
 
 ## Share TRA preparation and separate the MCP jobs — 2026-12-18 CET
 
