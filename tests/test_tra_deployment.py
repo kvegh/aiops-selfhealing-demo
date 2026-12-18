@@ -261,7 +261,11 @@ class LookupModule(LookupBase):
         args["checksum"] = "sha256:" + hashlib.sha256(fixture.read_bytes()).hexdigest()
         private = self.work / "private"
         private.mkdir()
+        owner = self.work / "owner"
+        access = owner / "inventory/group_vars/all/access.yml"
+        access.parent.mkdir(parents=True)
         values = {"usecase_secrets_dir": str(private),
+                  "autodeploy_secrets_dir": str(owner),
                   "autodeploy_vault": {"vaulted_github_token_setup_agentic_dev_environment": "fixture"},
                   "aiops_infra_rhel_vms": [{"name": self.values["aiops_tra_vm_name"]}]}
         self.inventory.write_text("localhost ansible_connection=local\n[tra]\ntra-aiops-v91\n")
@@ -271,13 +275,26 @@ class LookupModule(LookupBase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(output.exists())
         inputs = private / "inventory/group_vars"
-        inputs.mkdir(parents=True)
+        (inputs / "all").mkdir(parents=True)
+        # A file in the use case must never substitute for the owner's file.
+        (inputs / "all/access.yml").write_text("{}\n")
         account = inputs / "claude_tra.yml"
+        access.write_text("{}\n")
         account.write_text("claude_agent_user: other\n")
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(output.exists())
         account.write_text("claude_agent_user: ccng\n")
+        access.unlink()
+        result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+        access.symlink_to(inputs / "all/access.yml")
+        result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+        access.unlink()
+        access.write_text("{}\n")
         result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(output.read_bytes(), fixture.read_bytes())
@@ -306,6 +323,18 @@ class LookupModule(LookupBase):
         prepare["become"] = False
         self.inventory.write_text("[tra]\ntra-aiops-v91 ansible_connection=local\n")
         source = self.work / "inventory-source"
+        owner = self.work / "owner"
+        access = owner / "inventory/group_vars/all/access.yml"
+        access.parent.mkdir(parents=True)
+        access.write_text("tra_admin: {name: fixture-admin}\n")
+        wrapper = yaml.safe_load((ROOT / "playbooks/deploy-infrastructure.yml").read_text())
+        routing = next(task for task in wrapper[0]["tasks"][1]["block"]
+                       if task["name"] == "Write only routing context for the native child")
+        variables = {"aiops_owner_scratch": {"path": str(owner)}, "aiops_input_scratch": {"path": str(source)},
+                     "aiops_matching_owners": ["fixture-owner"], "usecase_target_aap": self.values["usecase_target_aap"],
+                     "deployment_version": "v91"}
+        context = json.loads(Templar(loader=DataLoader(), variables=variables).template(
+            trust_as_template(routing["ansible.builtin.copy"]["content"])))
         inputs = source / "inventory/group_vars"
         inputs.mkdir(parents=True)
         (inputs / "claude_tra.yml").write_text(yaml.safe_dump({
@@ -313,8 +342,11 @@ class LookupModule(LookupBase):
             "claude_release": {"url": "https://example.invalid/claude", "sha256": "a" * 64}}))
         marker = self.work / "applied"
         (source / "tra-common.yml").write_text(yaml.safe_dump([{
+            "name": "Read the controller's synthetic AutoDeploy access settings",
+            "ansible.builtin.include_vars": {"file": "{{ autodeploy_secrets_dir }}/inventory/group_vars/all/access.yml",
+                                             "name": "fixture_access"}}, {
             "name": "Record synthetic common task execution",
-            "ansible.builtin.copy": {"content": "{{ agentic_user }} {{ agentic_home }}",
+            "ansible.builtin.copy": {"content": "{{ agentic_user }} {{ agentic_home }} {{ fixture_access.tra_admin.name }}",
                                      "dest": str(marker), "mode": "0600"}}]))
         for hostname, home, allowed in (("other", "/home/ccng", False),
                                         ("tra-aiops-v91", "/other", False),
@@ -322,11 +354,12 @@ class LookupModule(LookupBase):
             with self.subTest(host=hostname, home=home):
                 facts = {"hostname": hostname, "distribution": "RedHat", "distribution_major_version": "9",
                          "architecture": "x86_64", "getent_passwd": {"ccng": ["x", "1000", "1000", "", home]}}
-                result, _ = self.run_play({"usecase_secrets_dir": str(source), "ansible_facts": facts},
+                result, _ = self.run_play({**context, "ansible_facts": facts},
                                           play=[load_play, prepare], tags="aiops_tra_prepare")
                 self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
                 self.assertEqual(marker.exists(), allowed)
-        self.assertEqual(marker.read_text(), "ccng /home/ccng")
+        expected = yaml.safe_load((inputs / "claude_tra.yml").read_text())["claude_agent_user"]
+        self.assertEqual(marker.read_text(), f"{expected} /home/{expected} fixture-admin")
 
     def test_full_infra_leaves_tra_for_the_control_job_and_skips_early_connection(self):
         plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())

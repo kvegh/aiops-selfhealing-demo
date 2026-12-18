@@ -11,7 +11,7 @@ collections:
     version: 4.8.11
   - name: ansible.eda               # rulebook source, Event Stream lookup
     version: 2.13.0
-  - name: ansible.posix             # authorized_key (claude-mcp.yml)
+  - name: ansible.posix             # authorized_key in shared TRA setup and Linux MCP
     version: 2.2.2
   - name: redhat.rhel_system_roles  # rhc, firewall
     version: 1.120.5

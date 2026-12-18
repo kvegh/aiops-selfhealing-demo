@@ -1,5 +1,26 @@
 # Design decisions history
 
+## Use the AutoDeploy administrator settings for TRA — 2026-12-18 CET
+
+The user selected a personal SSH administrator with the laptop public key
+and passwordless sudo through wheel for both TRA guests. The rule applies
+to all wheel members. The automation account and the CCNG service account
+retain their separate roles.
+
+Public AIOps **2.11.0** uses shared Setup **0.9.0** with the existing private
+AIOps **0.18.1** profile. The native child already receives the private
+AutoDeploy checkout path. Reading the owner file on the controller avoids
+duplicating the account or key in AIOps and avoids a new launch parameter.
+The TRA prerequisite rejects a missing access file or a file symlink before
+provisioning. The existing `ansible.posix` 2.2.2 dependency supplies
+`authorized_key`.
+
+All 12 offline TRA control tests passed. A synthetic shared task read the
+selected administrator through the rendered routing context. Strict offline
+production lint passed for 16 files. These checks do not verify the deployed
+collection, SSH login, sudo access or repeat deployment. Publication and
+implementation commit confirmation are pending.
+
 ## Use the same local account for Claude and CCNG — 2026-12-18 CET
 
 The user selected `ccng` with home `/home/ccng` for TRA setup. This keeps

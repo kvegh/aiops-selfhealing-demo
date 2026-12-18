@@ -171,22 +171,25 @@
             file: "{{ usecase_secrets_dir }}/inventory/group_vars/claude_tra.yml"
             name: aiops_tra_inputs
 
-        - name: Require one saved TRA and the existing Setup reader
+        - name: Require one saved TRA, AutoDeploy access settings and the Setup reader
           ansible.builtin.assert:
             that:
               - aiops_tra_inputs.claude_agent_user == 'ccng'
+              - autodeploy_secrets_dir != usecase_secrets_dir
+              - (autodeploy_secrets_dir ~ '/inventory/group_vars/all/access.yml') is file
+              - (autodeploy_secrets_dir ~ '/inventory/group_vars/all/access.yml') is not link
               - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
               - groups.get('tra', []) == [aiops_tra_vm_name]
               - aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list | length == 1
               - autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment | length > 0
             quiet: true
-            fail_msg: Require one saved TRA, the ccng account and the existing private Setup reader.
+            fail_msg: Require one saved TRA, the service account, AutoDeploy access settings and the existing private Setup reader.
 
         - name: Download and verify only the pinned shared TRA tasks
           ansible.builtin.get_url:
             url: "https://api.github.com/repos/kvegh/Setup-Agentic-Dev-Environment/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}"
             dest: "{{ usecase_secrets_dir }}/tra-common.yml"
-            checksum: "sha256:90ca519917f59eb84b205c0a57f4aec8560553f973a8a32b236ccf780916875c"
+            checksum: "sha256:c49b76b702cf7922c8b4534a9e12aa7653a4bc2b7599dc93e6e2b3e22b93e42e"
             headers:
               Authorization: "Bearer {{ autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment }}"
               Accept: application/vnd.github.raw+json
@@ -197,7 +200,7 @@
             mode: "0600"
             timeout: 60
           vars:
-            aiops_setup_commit: "ab5657873ebd083e7b8c09db7742f37ee6dad2ee"
+            aiops_setup_commit: "8b23844011fd42ae0d26d37e490fc9b98ad9b31f"
           no_log: true
 
     - name: Initialize protected deployment-only provenance when requested
@@ -446,6 +449,8 @@
         regexp: '\s{{ aap_fqdn | regex_escape }}$'
         line: "{{ ansible_facts.getent_hosts | list | first }} {{ aap_fqdn }}"
 
+    # Setup reads access.yml on the controller using autodeploy_secrets_dir
+    # from the native child's routing context. Keep it separate from AIOps.
     - name: Apply the verified shared TRA tasks on the selected guest
       ansible.builtin.include_tasks:
         file: "{{ usecase_secrets_dir }}/tra-common.yml"

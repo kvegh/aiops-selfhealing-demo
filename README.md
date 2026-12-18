@@ -1,18 +1,24 @@
 # AIOps self-healing demo
 
-Source **2.10.1** pairs with private AIOps **0.18.1**, private Setup **0.8.1**
+Source **2.11.0** pairs with private AIOps **0.18.1**, private Setup **0.9.0**
 and Base **1.14.0** or later with saved-MAC support. The [TRA deployment](#deploy-only-the-tra)
 shares account and Claude installation with TRA-dev. AIOps requires a connection
 to the deploying AAP and selects both optional Linux and Zabbix integrations.
 AutoDeploy's **Deploy TRA-dev VM** selects neither optional integration.
 
-The TRA, Claude and Command Center NG (CCNG) must use the same local account,
-`ccng`, with home `/home/ccng`. Apply the matching private configuration and
+The TRA, Claude and Command Center NG (CCNG) must use the same service
+account and home. Apply the matching private configuration and
 synchronize the AIOps inventory before deployment. An older installation
 under a different account needs separate migration. No account is renamed.
 
-Local checks passed for 12 TRA control cases and 10 Claude layout and result
-cases. Strict offline production lint reported no rule findings in 19 files.
+The personal SSH administrator is separate from the service and automation
+accounts. Use the [AutoDeploy access settings](#tra-administrator-access)
+before running the TRA job. The encrypted AutoDeploy inputs and the
+job bindings are still pending. Do not deploy this branch yet.
+
+All 12 TRA control cases passed with synthetic inputs. Strict offline
+production lint reported no rule findings in 16 files. The preceding release
+also passed 10 Claude layout and result cases.
 Full MCP lint still needs `community.zabbix`. The local Controller collection
 was 4.8.8. Verify the declared 4.8.11 on the target. Live deployment, repeat
 execution, recovery, browser sign-in and formal acceptance remain open.
@@ -268,7 +274,7 @@ module does not expose that association. The coordinated AutoDeploy label-associ
 step must consume those lists; a standalone CoP inventory apply alone does not
 apply them. This source update creates no missing AAP objects or schedules.
 
-The current public **2.10.1** and private **0.18.1** pair retains the project label.
+The current public **2.11.0** and private **0.18.1** pair retains the project label.
 Actual target selections, label application and readback results are recorded
 separately in the private companion. No live label application or workload execution is claimed
 by this source preparation. See the [decision history](design_decisions_history.md)
@@ -536,7 +542,8 @@ its saved private guest and uses the shared Base jobs for that exact guest.
 
 1. The controller loads `inventory/group_vars/claude_tra.yml` from the private
    AIOps checkout. It checks the account again so a stale inventory cannot
-   hide a different saved value. It downloads only `playbooks/tasks/tra-common.yml` from the
+   hide a different saved value. It checks the AutoDeploy access file before
+   provisioning. It downloads only `playbooks/tasks/tra-common.yml` from the
    pinned private Setup commit with the existing reader. It checks SHA-256
    before provisioning. Redirects receive no authorization header. The
    prerequisite removes the file with its private checkout. On the selected
@@ -570,6 +577,27 @@ Source preparation does not establish a deployed result. This entrypoint needs
 its own authorized AAP acceptance and the existing MCP/website/agent-recovery
 checks on the selected target.
 
+### TRA administrator access
+
+Both TRA launchers use the same private AutoDeploy file,
+`inventory/group_vars/all/access.yml`. The AIOps wrapper supplies the owner
+checkout as `autodeploy_secrets_dir` to the native child. Shared Setup reads
+the file on the controller. No extra launch input or AIOps copy is needed.
+Before provisioning, the TRA path rejects a missing file or a file symlink.
+
+In AutoDeploy, `tra_admin.name` selects a personal wheel member in
+`host_users`. Keep this account separate from `host_automation_user` and
+the service account. Select the laptop public key from that user's `host_authorized_keys`
+list in `tra_admin.public_key`. Setup uses the existing
+`ansible.posix.authorized_key` dependency. The passwordless sudo rule in
+`host_wheel_sudo_rule` applies to **all wheel members** on the TRA.
+
+For an authorized deployment test, verify the guest identity first. Sign in
+as the selected user with the designated laptop key. Run `sudo -n id -u`.
+Expect exit code zero and output `0`. Check the CCNG service owner.
+Repeat the TRA job and check the same login and sudo behavior again.
+These guest checks remain unverified.
+
 ### TRA control source tests
 
 With the existing Python/PyYAML and Ansible core 2.20 execution environment:
@@ -585,6 +613,9 @@ selector-only inputs, child order, successful waits, failure/cancellation/launch
 refusal, all four MCP selections, single CCNG execution and TRA exclusion from
 ordinary provisioning. Local fixtures test the actual private input loader,
 download checksum, tagged include and refusal of a wrong hostname or home.
+They render the wrapper's routing context and read synthetic administrator
+data from the owner checkout through a substitute shared task. They reject
+a missing owner file and a link to the use-case checkout.
 They also check the inventory and installer accounts, missing settings and
 a template change during preparation. No alternative runtime framework or
 controller collection is shipped. The substitutes do not verify the real

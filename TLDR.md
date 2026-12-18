@@ -1,7 +1,7 @@
 # AIOps quick overview
 
-Source **2.10.1** targets the existing one-AAP demo design. Pair private AIOps
-0.18.1 and Setup 0.8.1 with matching Base optional saved-MAC support. See the
+Source **2.11.0** targets the existing one-AAP demo design. Pair private AIOps
+0.18.1 and Setup 0.9.0 with matching Base optional saved-MAC support. See the
 [README](README.md) for credentials, procedures and verification limits.
 
 1. Private CaC prepares the existing Hub pins in `usecase-infra` before the
@@ -10,11 +10,13 @@ Source **2.10.1** targets the existing one-AAP demo design. Pair private AIOps
 2. Infrastructure uses shared Base jobs for saved deployment RHEL guests and the
    existing vendor appliance/frontend installer. It excludes TRA initially.
 3. **AIOps - Deploy TRA** checks the inventory and CCNG installer account
-   before provisioning. The private profile must also specify `ccng` with
-   home `/home/ccng`. The prerequisite prepares the local AAP certificate
+   before provisioning. The private profile must specify the same account
+   and home. The prerequisite prepares the local AAP certificate
    and address. It verifies the pinned
    shared Setup tasks by SHA-256 before use. Those tasks install Git, Podman
    and the pinned Claude binary. They prepare the account and enable lingering.
+   Shared Setup reads the personal administrator and laptop key from private
+   AutoDeploy access settings. The wheel rule allows passwordless sudo.
 4. **AIOps - Deploy Claude and MCP** configures Vertex AI, the workspace,
    permissions and the deploying AAP connection. **AIOps - Configure Linux MCP**
    and **AIOps - Configure Zabbix MCP** run in sequence when selected.
