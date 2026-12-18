@@ -14,8 +14,8 @@ change requires matching CaC and an inventory sync.
 The 26 focused TRA, Claude and inventory tests passed with synthetic
 inputs. Strict production lint passed for 15 infrastructure and control
 files. Full MCP lint still needs the Zabbix collection. Live account
-alignment and guest deployment remain unverified. Implementation commit
-pending publication.
+alignment and guest deployment remain unverified. Implementation `9a1b6261110458ecd1f8b38c475abfa70bcc1fe0` was verified
+on the isolated `tra-ssh-access-wx3i` branch.
 
 ## Use the AutoDeploy administrator settings for TRA — 2026-12-18 CET
 
