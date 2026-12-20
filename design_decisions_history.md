@@ -32,7 +32,7 @@ only core 2.14 and no project collections, so the core 2.20 suites
 run; their failures are identical to the unchanged baseline. Re-run the
 suites in the core 2.20 EE. No AAP, deployment or live check.
 
-Implementation commit: recorded in the next entry update.
+Implementation commit: `01e0d9c`.
 
 ## Stable website alias to the single AIOps deployment — 2026-12-20 18:30 CET
 
