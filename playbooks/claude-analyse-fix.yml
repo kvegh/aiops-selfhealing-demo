@@ -106,7 +106,7 @@
       delegate_to: localhost
       become: false
       register: claude_zabbix_login
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # community.zabbix has no wait-for-trigger module.
     - name: Wait until the alarm's trigger is OK in Zabbix

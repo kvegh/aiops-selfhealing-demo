@@ -13,7 +13,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     website_url: "https://{{ hostvars['hypervisor']['website_hostname'] }}"
     zabbix_api: "http://{{ hostvars['zabbix']['ansible_host'] }}/api_jsonrpc.php"

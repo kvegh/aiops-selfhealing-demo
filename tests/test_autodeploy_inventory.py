@@ -90,23 +90,10 @@ class AutoDeployInventoryTests(unittest.TestCase):
         self.assertNotEqual(code, 0, output)
         self.assertNotIn("Pick the shared values of the AutoDeploy inventory", output)
 
-    def test_legacy_reader_preserves_hypervisor_and_download_values(self):
-        code, output = self.run_reader("zabbix-legacy.yml", [
-            "hostvars['hypervisor'].ansible_host == '192.0.2.10'",
-            "hostvars['hypervisor'].ansible_port == 2222",
-            "hostvars['hypervisor'].ansible_user == 'demo-agent'",
-            "hostvars['hypervisor'].images_download_timeout == 900",
-            "hostvars['hypervisor'].images_rclone_retries == 3",
-            "hostvars['hypervisor'].images_rclone_low_level_retries == 5",
-        ])
-        self.assertEqual(code, 0, output)
-
     def test_missing_shared_variables_fail_instead_of_using_another_source(self):
-        for filename in ("aap-infra.yml", "zabbix-legacy.yml"):
-            with self.subTest(playbook=filename):
-                code, output = self.run_reader(filename, ["false"], missing=True)
-                self.assertNotEqual(code, 0, output)
-                self.assertNotIn("Require the unchanged consumer values", output)
+        code, output = self.run_reader("aap-infra.yml", ["false"], missing=True)
+        self.assertNotEqual(code, 0, output)
+        self.assertNotIn("Require the unchanged consumer values", output)
 
 
 if __name__ == "__main__":

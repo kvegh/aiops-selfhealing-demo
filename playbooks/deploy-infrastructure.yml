@@ -7,7 +7,7 @@
   connection: local
   gather_facts: false
   become: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tags: [always]
   tasks:
     - name: Require exact managed inputs and a supported tag path
@@ -70,18 +70,20 @@
             file: "{{ aiops_owner_scratch.path }}/cmdb_state.yml"
             name: aiops_cmdb
 
+        # The CMDB lists every VM under hypervisors.<owner>.vms; AAPs have kind aap.
         - name: Match the full AAP name to its registered owner
           ansible.builtin.set_fact:
             aiops_matching_owners: >-
               {{ aiops_cmdb.hypervisors | dict2items
-                 | selectattr('value.aap_vms', 'defined')
-                 | selectattr('value.aap_vms', 'contains', usecase_target_aap)
+                 | selectattr('value.vms', 'defined')
+                 | selectattr('value.vms', 'contains', usecase_target_aap)
                  | map(attribute='key') | list }}
 
         - name: Require one owner and the already-selected private readers
           ansible.builtin.assert:
             that:
               - aiops_matching_owners | length == 1
+              - aiops_cmdb.hypervisors[aiops_matching_owners | first].vms[usecase_target_aap].kind == 'aap'
               - vaulted_github_token_aiops_selfhealing_demo_secrets | length > 0
               - vaulted_cac_vault_password | length > 0
             quiet: true
@@ -125,6 +127,7 @@
           ansible.builtin.copy:
             content: >-
               {{ {'autodeploy_secrets_dir': aiops_owner_scratch.path,
+                  'autodeploy_no_log': autodeploy_no_log | default(false),
                   'usecase_secrets_dir': aiops_input_scratch.path,
                   'aiops_owner_name': aiops_matching_owners | first,
                   'usecase_target_aap': usecase_target_aap,

@@ -10,7 +10,7 @@
   hosts: hypervisor
   gather_facts: false
   become: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
     # Disable keeps content healthy for monitoring; its lifecycle marker
     # prevents a queued recovery job from reactivating the button.

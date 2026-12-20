@@ -21,6 +21,8 @@ from ansible.template import Templar, trust_as_template
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Development default: output stays visible until production sets the switch.
+NO_LOG_SWITCH = "{{ autodeploy_no_log | default(false) }}"
 
 
 def trusted(value):
@@ -101,8 +103,8 @@ class ClaudeLayoutTests(unittest.TestCase):
         self.assertEqual(Path(self.render(preflight["ansible.builtin.command"]["chdir"])), project)
         self.assertEqual(Path(self.render(runtime["ansible.builtin.command"]["chdir"])), project)
         self.assertEqual(runtime["become_user"], preflight["become_user"])
-        self.assertTrue(self.setup_task("Write the MCP server definitions")["no_log"])
-        self.assertTrue(self.setup_task("Install the Google credentials for Vertex AI")["no_log"])
+        self.assertEqual(self.setup_task("Write the MCP server definitions")["no_log"], NO_LOG_SWITCH)
+        self.assertEqual(self.setup_task("Install the Google credentials for Vertex AI")["no_log"], NO_LOG_SWITCH)
 
     def render_service(self, name, existing, profile):
         inputs = {
@@ -150,7 +152,7 @@ class ClaudeLayoutTests(unittest.TestCase):
 
     def test_native_handshake_rejects_process_and_connection_failures(self):
         task = self.setup_task("Check the selected MCP server")
-        self.assertTrue(task["no_log"])
+        self.assertEqual(task["no_log"], NO_LOG_SWITCH)
         self.assertEqual(self.render(task["ansible.builtin.command"]["argv"], claude_mcp_service="linux-mcp"),
                          ["/usr/local/bin/claude", "mcp", "get", "linux-mcp"])
         for rc, line, failure in ((0, "  Status: ✓ Connected", False), (1, "Status: ✓ Connected", True),
@@ -185,7 +187,7 @@ class ClaudeLayoutTests(unittest.TestCase):
         token = delegated[0]
         self.assertEqual(token["vars"]["ansible_connection"], "ansible.netcommon.httpapi")
         self.assertEqual(token["when"], "not claude_zabbix_file.stat.exists")
-        self.assertTrue(token["no_log"])
+        self.assertEqual(token["no_log"], NO_LOG_SWITCH)
         self.assertFalse(token["become"])
 
     def test_unapproved_project_entry_cannot_grant_itself_access(self):

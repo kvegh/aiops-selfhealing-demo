@@ -99,7 +99,7 @@
       when:
         - infra.usecase_infra_receipt_file is defined
         - aiops_lifecycle_appliance_created.changed
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # The Zabbix CaC job (after the AAP content) needs the API.
     - name: Wait for the Zabbix frontend
@@ -163,7 +163,7 @@
     # connection changes: vendor root for bootstrap, shared key with sudo later.
     - name: Converge the shared AutoDeploy account and access
       become: "{{ not zabbix_bootstrap_required }}"
-      no_log: true  # bootstrap connection variables carry the vaulted password
+      no_log: "{{ autodeploy_no_log | default(false) }}"  # bootstrap connection variables carry the vaulted password
       vars:
         ansible_user: "{{ 'root' if zabbix_bootstrap_required else infra.aiops_user }}"
         ansible_password: "{{ infra.vaulted_aiops_zabbix_bootstrap_password if zabbix_bootstrap_required else none }}"
@@ -265,4 +265,4 @@
         fi
       register: zabbix_root_password_setup
       changed_when: "'AIOPS_ROOT_PASSWORD_CHANGED' in zabbix_root_password_setup.stdout"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"

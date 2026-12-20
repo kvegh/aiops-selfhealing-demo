@@ -19,6 +19,8 @@ PLAYBOOK = (
     Path(__file__).resolve().parents[1]
     / "playbooks/deploy-zabbix-appliance.yml"
 )
+# Development default: output stays visible until production sets the switch.
+NO_LOG_SWITCH = "{{ autodeploy_no_log | default(false) }}"
 
 
 def tasks_in(tasks):
@@ -125,7 +127,7 @@ class ApplianceBootstrapTests(unittest.TestCase):
 
     def test_bootstrap_password_scope_ends_before_root_rotation(self):
         configuration = self.access_configuration
-        self.assertTrue(configuration["no_log"])
+        self.assertEqual(configuration["no_log"], NO_LOG_SWITCH)
         for bootstrap in (False, True):
             with self.subTest(bootstrap=bootstrap):
                 variables = {"zabbix_bootstrap_required": bootstrap}
@@ -141,7 +143,7 @@ class ApplianceBootstrapTests(unittest.TestCase):
                     self.fixture["vaulted_aiops_zabbix_bootstrap_password"]
                     if bootstrap else None,
                 )
-        self.assertTrue(self.rotation["no_log"])
+        self.assertEqual(self.rotation["no_log"], NO_LOG_SWITCH)
         self.assertTrue(self.guest_play["become"])
         self.assertNotIn("ansible_password", self.guest_play.get("vars", {}))
         self.assertNotIn("ansible_password", self.rotation.get("vars", {}))

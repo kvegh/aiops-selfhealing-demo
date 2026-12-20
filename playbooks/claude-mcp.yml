@@ -4,7 +4,7 @@
 - name: Configure the selected Claude MCP service on the prepared TRA
   hosts: tra
   become: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   diff: false
   vars:
     claude_home: "/home/{{ claude_agent_user }}"
@@ -135,7 +135,7 @@
         mode: '0600'
       become: true
       become_user: "{{ claude_agent_user }}"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Install the user settings (provider, model, permissions)
       ansible.builtin.template:
@@ -160,4 +160,4 @@
       failed_when: >-
         claude_mcp_result.rc != 0 or
         claude_mcp_result.stdout_lines | select('match', '^\s*Status:\s*(?:✓|✔)?\s*Connected\s*$') | list | length != 1
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"

@@ -60,7 +60,7 @@
           id: 1
       register: zabbix_default_login
       delegate_to: localhost
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Create the host group
       community.zabbix.zabbix_group:
@@ -149,7 +149,7 @@
           - {name: event_value, value: "{EVENT.VALUE}"}
           - {name: trigger_id, value: "{TRIGGER.ID}"}
           - {name: host_host, value: "{HOST.HOST}"}
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Give Admin the Event Stream media
       community.zabbix.zabbix_user:
@@ -159,7 +159,7 @@
         passwd: "{{ zabbix_admin_password }}"  # required by the module, not changed
         user_medias:
           - {mediatype: AIOps Event Stream, sendto: "{{ zabbix_stream.event_streams[0].url }}"}
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # One action for the whole group; the rulebook picks the events it acts on.
     - name: Send problems and recoveries of the group to the Event Stream
@@ -195,7 +195,7 @@
         usrgrps: [AIOps MCP read-only]
         role_name: User role
         passwd: "{{ zabbix_mcp_password }}"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # Last API call of the play (see ansible_httpapi_pass above).
     - name: Replace the default Admin password
@@ -207,4 +207,4 @@
         current_passwd: "{{ zabbix_default_password }}"
         override_passwd: true
       when: zabbix_default_login.json.result is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"

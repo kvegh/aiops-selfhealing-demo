@@ -3,7 +3,15 @@
 See the [review findings and improvements](docs/review-evidence-2026-12-17.md#review-findings-and-improvements)
 for verified corrections, deployment risks and remaining acceptance checks.
 
-Source **2.10.0** pairs with private AIOps **0.18.0**, private Setup **0.8.0**
+Source **2.11.0** shows all job output by default during development: every
+job playbook uses the `autodeploy_no_log` switch (default `false`) instead of
+a fixed `no_log: true`. Set `autodeploy_no_log: true` before production and
+rotate credentials used while it was off. The infrastructure entry now finds
+the AAP owner in the current CMDB layout (`hypervisors.<owner>.vms`, `kind: aap`).
+The temporary `zabbix-legacy.yml` reference playbook is removed.
+The lifecycle playbooks are unchanged pending a separate decision.
+
+Source **2.11.0** pairs with private AIOps **0.19.0**, private Setup **0.8.0**
 and Base **1.14.0** or later with saved-MAC support. The [TRA deployment](#deploy-only-the-tra)
 shares account and Claude installation with TRA-dev. AIOps requires a connection
 to the deploying AAP and selects both optional Linux and Zabbix integrations.
@@ -459,7 +467,6 @@ authenticated Event Stream.
 | `claude-mcp.yml` | AIOps - Configure Zabbix MCP | Configure and check read-only API access |
 | `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
 | `functional-test.yml` | AIOps - Functional Test | Website scenario end to end (below) |
-| `zabbix-legacy.yml` | by hand | TEMPORARY: legacy Zabbix copy as reference (see below) |
 
 The ordinary Disable-job correction is implemented and published in **2.6.1**.
 The Disable job removes only the selected website's exact webhook include
@@ -778,8 +785,7 @@ repository, never copied.
 The active infrastructure child reads the selected owner's native `inventory/`
 hostvars and `credentials/all_creds.yml` from the existing owner checkout.
 It requires the target AAP's `vm_hypervisor` to match the unique CMDB owner.
-The old `all.vars` file reader survives only in manual `zabbix-legacy.yml`;
-that legacy entry is not part of this current-Base deployment path.
+The CMDB owner is the hypervisor whose `vms` map lists the target with `kind: aap`.
 
 Use the existing Python/PyYAML and Ansible core 2.20 environment with the pinned
 Controller collection. Run the focused source checks without a deployed target:
@@ -862,20 +868,6 @@ Full list with reasons: [`design_decisions_history.md`](design_decisions_history
 - Inventory values from Git (inventory source, update on launch); AAP
   objects by deployer run.
 - Content priority: certified/validated, then community, then raw API.
-
-## Temporary
-
-- `playbooks/zabbix-legacy.yml` and `zabbix_legacy_vm` (private
-  `aap-infra/zabbix.yml`): the legacy production copy of Zabbix as
-  reference for writing the Zabbix CaC, internal network only, outgoing 443
-  blocked. Delete both once the Zabbix CaC is verified.
-
-The excluded legacy playbook retains its existing `rclone` download, `virsh`
-network-filter operations, `qemu-img` overlay creation and `virt-customize`
-offline preparation. Its source comments explain their guards and original
-capability choices. Links to this section preserve the manual-only boundary;
-they do not verify those historical choices against the current Base runtime
-or authorize revival, image changes or deletion.
 
 Open items: [`TODO.md`](TODO.md). Deferred frontend user management, named-AAP
 frontend retirement and presenter extras remain self-contained there after the

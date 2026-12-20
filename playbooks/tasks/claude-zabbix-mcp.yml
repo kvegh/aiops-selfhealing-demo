@@ -88,10 +88,10 @@
     ansible_httpapi_pass: "{{ zabbix_mcp_password }}"
   register: claude_zabbix_token
   when: not claude_zabbix_file.stat.exists
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Maintain only the managed read-only Zabbix configuration
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     claude_saved_lines: "{{ (claude_zabbix_config.content | b64decode).splitlines() }}"
     claude_saved_tokens: >-

@@ -1,5 +1,39 @@
 # Design decisions history
 
+## Development logging switch, current CMDB owner match, legacy Zabbix removal — 2026-12-20 23:20 CET
+
+User decisions (2026-12-20 CET, AIOps cleanup discussion; exact message
+time not retained, recorded 23:20 CET):
+
+- Approved: replace every fixed `no_log: true` in the job playbooks with the
+  shared development switch `no_log: "{{ autodeploy_no_log | default(false) }}"`,
+  following the workspace rule of 2026-12-20. The infrastructure entry passes
+  the same switch to its nested child run, so one value controls both.
+  The lifecycle playbooks are not changed here; their future is a separate
+  pending user decision.
+- Approved: remove the temporary `zabbix-legacy.yml` reference playbook and
+  its private `zabbix_legacy_vm` setting. The Zabbix CaC acceptance of
+  2026-12-11 met the documented deletion condition. Removing the source does
+  not remove any existing legacy VM, disk or network filter on a hypervisor;
+  that is not checked or done here.
+
+Routine fix (agent, within the approved goal of deploying AIOps through the
+current AutoDeploy launcher): the infrastructure entry looked for the target
+AAP under `hypervisors.<owner>.aap_vms`. The current AutoDeploy CMDB lists all
+VMs under `hypervisors.<owner>.vms` with `kind: aap` for AAPs, so the owner
+match would always fail. The entry now uses that layout and requires
+`kind: aap`. The inventory check in `aap-infra.yml` (`aap_vms` group with
+`vm_hypervisor`) already matched the current inventory and is unchanged.
+
+Verification: an Ansible core 2.14 check of the new owner expression passed
+five synthetic cases and matched the real current CMDB. The local host has
+only core 2.14 and no project collections, so the core 2.20 suites
+(Claude layout, TRA, Zabbix bootstrap, lifecycle, entry fixtures) could not
+run; their failures are identical to the unchanged baseline. Re-run the
+suites in the core 2.20 EE. No AAP, deployment or live check.
+
+Implementation commit: recorded in the next entry update.
+
 ## Stable website alias to the single AIOps deployment — 2026-12-20 18:30 CET
 
 User decision (2026-12-20 CET; exact message time not retained, recorded

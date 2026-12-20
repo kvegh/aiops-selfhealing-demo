@@ -27,7 +27,7 @@
   hosts: hypervisor
   gather_facts: false
   become: true
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
     website_zone: "{{ website_hostname | replace('.', '_') }}"
     website_enabled_marker: "{{ website_root }}/.enabled"
@@ -84,7 +84,7 @@
               'job_templates/' ~ fault_template_id ~ '/webhook_key/') | first).webhook_key }}
         aap_host: "{{ lookup('ansible.builtin.env', 'CONTROLLER_HOST') | urlsplit('hostname') }}"
       when: demo_website_state == 'enabled'
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # A disabled placeholder must not retain an upstream dependency on its AAP.
     - name: Remove the disabled website's webhook target

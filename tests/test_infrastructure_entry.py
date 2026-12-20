@@ -131,7 +131,7 @@ class InfrastructureEntryTests(unittest.TestCase):
         (owner / 'credentials/all_creds.yml').write_text(
             self.shared + yaml.safe_dump({'fixture_child_fail': child_fail}))
         (owner / 'cmdb_state.yml').write_text(yaml.safe_dump({'hypervisors': owners if owners is not None else {
-            'fixture-owner': {'aap_vms': {'aap27-v91': {}}}}}))
+            'fixture-owner': {'vms': {'aap27-v91': {'kind': 'aap'}}}}}))
         (owner / 'inventory/host_vars').mkdir(parents=True)
         (owner / 'inventory/hosts.yml').write_text(yaml.safe_dump({'all': {'children': {
             'hypervisors': {'hosts': {'fixture-owner': {}}},
@@ -191,14 +191,21 @@ class InfrastructureEntryTests(unittest.TestCase):
         self.assertTrue(self.child_result.exists())
 
     def test_missing_owner_fails_before_own_checkout_or_child(self):
-        self.archives(owners={'other-owner': {'aap_vms': {}}})
+        self.archives(owners={'other-owner': {'vms': {}}})
         result = self.run_entry()
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.child_result.exists())
         self.assertEqual(len(json.loads(self.downloads.read_text())), 1)
 
     def test_ambiguous_owner_fails_before_own_checkout_or_child(self):
-        self.archives(owners={name: {'aap_vms': {'aap27-v91': {}}} for name in ['one', 'two']})
+        self.archives(owners={name: {'vms': {'aap27-v91': {'kind': 'aap'}}} for name in ['one', 'two']})
+        result = self.run_entry()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.child_result.exists())
+        self.assertEqual(len(json.loads(self.downloads.read_text())), 1)
+
+    def test_non_aap_record_fails_before_own_checkout_or_child(self):
+        self.archives(owners={'fixture-owner': {'vms': {'aap27-v91': {'kind': 'rhel'}}}})
         result = self.run_entry()
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.child_result.exists())

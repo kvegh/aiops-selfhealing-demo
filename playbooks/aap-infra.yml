@@ -47,7 +47,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   any_errors_fatal: true
   tags: [always]
   tasks:
@@ -64,7 +64,7 @@
     - name: Load the use case secrets
       ansible.builtin.include_vars:
         file: "{{ usecase_secrets_dir }}/env_variables.yml"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # Same vault password (vault ID cac). Under one name, so none of its
     # values mixes with this use case's variables.
@@ -72,7 +72,7 @@
       ansible.builtin.include_vars:
         file: "{{ autodeploy_secrets_dir }}/credentials/all_creds.yml"
         name: autodeploy_vault
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # Use Ansible's actual per-owner inventory resolution, including group_vars
     # and host_vars. An include_vars of an old all.vars file loses that context.
@@ -133,7 +133,7 @@
         content: "{{ autodeploy_vault.vaulted_linux_login }}"
         dest: "{{ aiops_infra_ssh_key.path }}"
         mode: "0600"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # The deployer's job runs on an AAP VM of the same internal network, so
     # the hypervisor and the VMs are reached directly.
@@ -192,12 +192,12 @@
             timeout: 60
           vars:
             aiops_setup_commit: "d4c64cee1f437ef9969c842b3aa53704d1382af7"
-          no_log: true
+          no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Initialize protected deployment-only provenance when requested
       ansible.builtin.include_tasks: tasks/lifecycle-initialize.yml
       when: usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Capture deployment baselines before changing the hypervisor
   hosts: hypervisor
@@ -209,7 +209,7 @@
   tasks:
     - name: Guard and capture only this tracked deployment
       when: infra.usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
       block:
         # nginx validates the complete active configuration before baseline capture.
         # Justification: ../README.md#deployment-only-infrastructure-reversal.
@@ -314,7 +314,7 @@
   hosts: localhost
   connection: local
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tags: [always]
   vars:
     aiops_base_login:
@@ -354,7 +354,7 @@
 - name: Let the TRA reach the target AAP's MCP server
   hosts: tra
   gather_facts: false
-  no_log: true
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   # The full infra run precedes the TRA job; the guest may not exist yet.
   # The standalone TRA job explicitly selects this preparation.
   tags: [never, aiops_tra_prepare]
@@ -424,7 +424,7 @@
       loop_control:
         loop_var: aiops_lifecycle_target
       when: infra.usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # Path also in templates/claude-user-settings.json.j2 (NODE_EXTRA_CA_CERTS).
     - name: Trust the AutoDeploy CA
@@ -464,7 +464,7 @@
       loop_control:
         loop_var: aiops_lifecycle_target
       when: infra.usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 # Lean AutoDeploy pattern (11-dns-record-publish.yml): GoDaddy v3 API with
 # ansible.builtin.uri (no maintained collection has a GoDaddy module), write
@@ -486,12 +486,12 @@
         timeout: 30
       loop: "{{ dns_records }}"
       register: dns_existing
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Persist original selected DNS identities before changing them
       ansible.builtin.include_tasks: tasks/lifecycle-dns-before.yml
       when: usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Create or update the A records that differ
       ansible.builtin.uri:
@@ -514,12 +514,12 @@
         found | map(attribute='data') | list != [aiops_public_ipv4]
         or found | map(attribute='ttl') | map('int') | list != [aiops_dns_ttl | int]
       changed_when: true
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     - name: Persist the actual selected DNS publication outcome
       ansible.builtin.include_tasks: tasks/lifecycle-dns-applied.yml
       when: usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # certbot and the checks need the public answer, not only the provider's.
     - name: Wait until public DNS returns exactly the public address
@@ -576,7 +576,7 @@
         owner: root
         group: nginx
         mode: "0640"
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # certbot is the hypervisor's ACME client; no certified module drives it.
     # Without --email/--agree-tos it uses the account AutoDeploy registered
@@ -629,7 +629,7 @@
       loop_control:
         loop_var: aiops_lifecycle_target
       when: infra.usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
       tags: [always]
 
     - name: Capture exact fingerprints only for newly issued certificates
@@ -640,7 +640,7 @@
       when:
         - infra.usecase_infra_receipt_file is defined
         - not aiops_lifecycle_certificate.stat.exists
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
 - name: Check the public names and clean up
   hosts: localhost
@@ -667,5 +667,5 @@
       vars:
         aiops_lifecycle_complete: true
       when: usecase_infra_receipt_file is defined
-      no_log: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
       tags: [always]

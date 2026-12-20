@@ -39,8 +39,6 @@ not implement it or authorize a deployment, retirement or credential change.
   repeat-run/idempotency review remain separate deferred work. Source tests and
   the previously accepted demos do not complete them. The 2.6.0 TRA entrypoint
   also needs its own authorized live module/API/RBAC and functional acceptance.
-- **Delete the temporary zabbix-legacy** playbook and its configuration
-  once the Zabbix CaC is verified.
 
 Previously listed prerequisites, now resolved or superseded:
 
