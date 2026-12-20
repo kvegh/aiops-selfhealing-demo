@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Stable website alias to the single AIOps deployment — 2026-12-20 18:30 CET
+
+User decision (2026-12-20 CET; exact message time not retained, recorded
+18:30 CET): only one AIOps deployment exists at a time. The vXY version it
+is deployed to selects its website name `redhat.vXY.<zone>`. The use case
+also always publishes the stable alias `redhat.<zone>` as a DNS CNAME to
+that name. Requested by the user; not yet implemented.
+
+Second user decision (2026-12-20 CET, same conversation): the alias
+replaces the legacy production website (its A record, pinned job templates
+and hand-written vhost); that website ends.
+
+Known consequences (agent analysis, not yet verified live): the vhost and
+the Let's Encrypt certificate must also cover the alias, and the CNAME
+replaces the alias's existing A record. Still open with the user: the alias
+when the AIOps deployment is retired. No code, DNS, nginx or AAP change in
+this entry.
+
 ## Keep improvements with the review evidence — 2026-12-18 10:25 CET
 
 The user requested the AIOps findings in the existing review document if
