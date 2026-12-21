@@ -35,6 +35,18 @@ not implement it or authorize a deployment, retirement or credential change.
   the intended protection with the current demo scope before implementation;
   do not restore the retired toggle code or claim this is deployed. Preserve
   the upstream web-ports-only ban policy; nginx jails must not block SSH.
+- **First successful deployment (open, 2026-12-21 18:04 CET):** deploy a new AAP on the
+  hypervisor with the new VM inside the launch limit (`<hypervisor>:<new AAP VM>`),
+  deploy `aiops_selfhealing` to it, then run **AIOps - Functional Test**. If Base
+  **Deploy defined VMs** fails again, read its log on the target first. Then
+  verify the stable alias, certificate and Base DNS/proxy jobs live.
+- **Read access to target AAP logs (open):** the agent host cannot reach AAPs on
+  the other hypervisor's private network; choose an access path and the vault
+  password source for its MCP token.
+- **AutoDeploy follow-ups (owned by AutoDeploy, proposed):** document the required
+  `<hypervisor>:<new AAP VM>` limit for **Deploy AAP VM through Base** and make
+  stage 52 stop early when the guest is outside the limit; correct the stage 52
+  "No launch limit" header.
 - **Stable website alias — first deployment (open):** 2.13.0 implements the
   alias through Base **Publish DNS A record**. The legacy production website
   still holds `redhat.<zone>` as an A record (checked 2026-12-21), and Base

@@ -1,5 +1,13 @@
 # Design decisions history
 
+## Live deployment attempts recorded — 2026-12-21 CET
+
+- First live runs through the current launcher fixed three Define new VM input
+  mismatches (2.14.0–2.14.2). A later failure inside Base **Deploy defined VMs**
+  stays unexplained (target log not readable). The user retired the test targets
+  for a clean setup. Status, next steps and access gap: README, TODO and the
+  private repository. Documentation only; no version change.
+
 ## Leave the website alias on retirement — 2026-12-21 10:24 CET
 
 - **Decision (user, 2026-12-21; recorded 10:24 CET):** when the AIOps

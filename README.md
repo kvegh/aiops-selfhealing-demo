@@ -27,6 +27,11 @@ and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
 inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
 stable alias, **Publish HTTPS reverse proxy**).
 
+- **Live status (2026-12-21 18:04 CET):** not yet deployed successfully through **Deploy
+  defined UseCases to AAP**. The first live runs fixed the Define new VM inputs
+  above; the last run stopped inside Base **Deploy defined VMs** on the target,
+  whose log was not readable (cause unknown). The target AAPs were retired.
+  Exact state and next steps: private repository README, "Live state and next steps".
 - **Define new VM form (2.14.0–2.14.2):** the expected guest record includes
   Base's `fqdn` (`<name>.<internal domain>`). AIOps sends `define_vm_memory_gib` (saved
   MiB divided by 1024, as text) and the exact range line `aiops - <start>-<end>` read from
