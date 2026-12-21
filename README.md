@@ -20,9 +20,9 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.14.2
+## Current state — 2.14.3
 
-Source **2.14.2** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
+Source **2.14.3** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
 and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
 inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
 stable alias, **Publish HTTPS reverse proxy**).
@@ -235,7 +235,8 @@ keys and passwordless sudo (user approval 2026-12-09), using a separate SSH
 alias so the Zabbix HTTP API host keeps its own connection. It tries the
 shared key first, bootstraps through the vendor root login when needed and
 applies the stable vaulted root-password hash last. The SSH key comes from the
-job's Machine credential.
+job's Machine credential. A fresh appliance answers HTTP before sshd, so the
+job waits for the SSH banner before the first login (2.14.3).
 
 The vendor appliance has Python 3.6.8; ansible-core 2.20 needs target Python
 3.9+. Small `ansible.builtin.raw` tasks use the appliance's own account and

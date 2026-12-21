@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Wait for the appliance SSH service before guest setup — 2026-12-21 CET
+
+- **Finding (confirmed):** Job 6 — Deploy defined UseCases to AAP on aap27-v56
+  failed in child Job 9 — Deploy External Prerequirements: aiops_selfhealing.
+  The new Zabbix appliance VM started 21:47:12 CET; the frontend wait ended
+  21:47:43; the first SSH login one second later got "connection refused" on
+  port 22. About 25 minutes later sshd answered normally (OpenSSH 8.0). So
+  sshd was not missing; it started after the frontend. Why the appliance starts
+  sshd later (for example first-boot host key creation) is not verified.
+- **Change (2.14.3, patch, agent choice within the approved fix scope):** wait
+  for port 22 with the `OpenSSH` banner from the job's own network position
+  before the first guest login, with the existing infra wait timeout. sshd and
+  the appliance stay as shipped. Test added for the wait.
+- **Verification:** the new test's check passed standalone; the full test
+  module needs core 2.20 (not available here). Live rerun pending.
+
 ## Live deployment attempts recorded — 2026-12-21 CET
 
 - First live runs through the current launcher fixed three Define new VM input

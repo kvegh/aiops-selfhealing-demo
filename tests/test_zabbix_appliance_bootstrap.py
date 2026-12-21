@@ -82,6 +82,19 @@ class ApplianceBootstrapTests(unittest.TestCase):
         self.assertNotIn("ansible_ssh_common_args", host)
         self.assertNotIn("ansible_ssh_extra_args", host)
 
+    def test_ssh_banner_is_awaited_before_the_first_guest_login(self):
+        # A fresh appliance serves HTTP before sshd (Job 9, aap27-v56).
+        waits = [
+            task["ansible.builtin.wait_for"]
+            for play in self.plays[: self.plays.index(self.guest_play)]
+            if play.get("hosts") == "localhost"
+            for task in play.get("tasks", [])
+            if "ansible.builtin.wait_for" in task
+        ]
+        self.assertEqual(len(waits), 1)
+        self.assertEqual(waits[0]["port"], 22)
+        self.assertEqual(waits[0]["search_regex"], "OpenSSH")
+
     def test_guest_setup_requires_no_target_python(self):
         self.assertFalse(self.guest_play["gather_facts"])
         actions = {

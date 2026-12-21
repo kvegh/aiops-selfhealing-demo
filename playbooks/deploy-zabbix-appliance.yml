@@ -103,6 +103,17 @@
   gather_facts: false
   become: false
   tasks:
+    # A fresh appliance answers HTTP before sshd: Job 9 on aap27-v56
+    # (2026-12-21) got "connection refused" on port 22 right after the
+    # frontend wait; sshd answered later. Wait from the job's own network
+    # position, for the SSH banner, before the first guest login.
+    - name: Wait for the appliance SSH service
+      ansible.builtin.wait_for:
+        host: "{{ zabbix_appliance_vm.ip }}"
+        port: 22
+        search_regex: OpenSSH
+        timeout: "{{ aiops_infra_wait_timeout }}"
+
     # Keep guest SSH separate from the Zabbix API inventory host and its
     # httpapi/Admin connection variables. Retain native SSH host-key policy.
     - name: Add a dedicated SSH host for appliance setup
