@@ -50,7 +50,7 @@ and the browser test passed. Three modules need core 2.20; with a local
 import shim their pass/fail results equal 2.11.0. The core 2.20 run, the Base
 publish jobs and any live deployment remain unverified. No AAP call.
 
-Implementation commit: pending (recorded in the next documentation commit).
+Implementation commit: `c462330`; paired private implementation `9bdcfff`.
 
 ## Development logging switch, current CMDB owner match, legacy Zabbix removal — 2026-12-20 23:20 CET
 
