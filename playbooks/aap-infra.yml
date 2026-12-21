@@ -1,90 +1,150 @@
 ---
 # Infra of the AIOps self-healing use case: everything outside AAP.
 #
-# Run once per target AAP by the AutoDeploy use case deployer (infra node), as
-# a nested ansible-playbook inside the deployer's execution environment, with
-# the selected owner inventory (deploy-infrastructure.yml manages this context):
+# Entry of the target-local job "Deploy External Prerequirements:
+# aiops_selfhealing" (private usecase-infra CaC). "Deploy defined UseCases to
+# AAP" starts it after importing usecase-infra, and "AIOps - Deploy TRA"
+# starts it with the tag aiops_tra_prepare. The job runs on Base's AutoDeploy
+# inventory, so the owner hypervisor and the shared network, DNS and account
+# settings come from that inventory. Credentials: AutoDeploy - CaC repository
+# (read token), the CaC Vault (vault ID cac), AutoDeploy - AAP API (Base job
+# launches) and AutoDeploy - Hypervisor SSH (automation account key for the
+# hypervisor and the AIOps guests).
 #
-#   ansible-playbook --inventory <AutoDeploy checkout>/inventory --vault-id cac@<password file> \
-#     -e usecase_target_aap=<AAP VM name, for example aap27-v34> \
-#     -e usecase_secrets_dir=<absolute path of the -secrets checkout> \
-#     -e autodeploy_secrets_dir=<absolute path of the AutoDeploy private checkout> \
-#     -e aiops_owner_name=<selected hypervisor inventory name> \
-#     playbooks/aap-infra.yml
+# The first play downloads only what the inventory cannot supply: the shared
+# encrypted values (credentials/all_creds.yml of the AutoDeploy repository)
+# and the AIOps private settings (aap-infra/, env_variables.yml and the
+# TRA account file). The job container is temporary, so the downloaded files
+# end with the job. Then, per tag path:
 #
-# Configuration: aap-infra/*.yml of the -secrets checkout (plain; the VMs
-# with their DHCP reservations) and its env_variables.yml (plain YAML with
-# inline vault values, vault ID cac: the Basic-auth file). The AutoDeploy
-# private checkout is the shared storage of values several use cases need
-# (no copies here): from its inventory file the
-# internal network (address, DNS domain), the DNS zone and TTL, the public
-# address and the automation account with its keys; from its vault the SSH
-# key, the GoDaddy token and the Red Hat activation key. Then:
-#   1. shared Base jobs: define, deploy and configure only the selected saved
-#      RHEL guests; the normal infrastructure path excludes TRA. The later
-#      runtime AIOps - Deploy TRA job requests aiops_tra_prepare, which selects
-#      only TRA for these jobs, CA/hosts preparation and shared Claude setup;
-#   2. hypervisor: Zabbix VM (clean vendor appliance,
-#      deploy-zabbix-appliance.yml) in the normal infrastructure path;
-#   3. public DNS: one A record per configured website/frontend name;
-#   4. hypervisor: website files (switched off), certificates (the Let's
-#      Encrypt account AutoDeploy registered), vhosts, Basic-auth file;
-#   5. localhost: the website answers 200, the proxied frontends 401.
+#   all (full deployment):
+#     1. Base jobs define, deploy and configure the saved RHEL guests except TRA;
+#     2. hypervisor: Zabbix VM (vendor appliance, deploy-zabbix-appliance.yml);
+#     3. Base "Publish DNS A record" for the website and the Zabbix frontend;
+#     4. hypervisor: website files (switched off), certificates, the Zabbix
+#        vhost and the Basic-auth files;
+#     5. localhost: the website answers 200, the Zabbix frontend 401.
+#   aiops_tra_prepare (from AIOps - Deploy TRA):
+#     Base jobs for the TRA guest, CA/hosts preparation and shared Claude
+#     setup on TRA, then Base "Publish DNS A record" and "Publish HTTPS
+#     reverse proxy" for the CCNG frontend on TRA.
+#   aiops_frontend_auth (bounded update): only the Basic-auth files.
 #
-# Rerunnable: matching saved VM identities are reused; shared RHEL setup
-# reconciles the selected guest. An existing certificate is kept; website pages are not
-# overwritten (the lifecycle jobs own them).
-# The VMs are shut down and retired by AutoDeploy's generic job templates
-# "AutoDeploy - Shutdown VMs" / "AutoDeploy - Retire VMs" (catalog
-# vm_variables: aiops_infra_rhel_vms, zabbix_appliance_vm), not here.
+# Base publishes only proxies to guests in its inventory. The Zabbix appliance
+# is not a Base guest, so its vhost stays here.
 #
-# Needs in the execution environment: ansible.controller (shared Base jobs),
-# community.libvirt (vendor appliance creation),
-# redhat.rhel_system_roles (rhc), community.general (filesystem), an SSH
-# client.
+# Rerunnable: saved guest identities are reused, existing certificates are
+# kept and website pages are never overwritten (the website jobs own them).
+# Base's "Shutdown VMs" / "Retire VMs" jobs remove the VMs.
 
-- name: Build the targets from the -secrets checkout
+- name: Load the AIOps infrastructure inputs
   hosts: localhost
   connection: local
   gather_facts: false
   no_log: "{{ autodeploy_no_log | default(false) }}"
   any_errors_fatal: true
   tags: [always]
+  vars:
+    aiops_github_headers:
+      Accept: application/vnd.github+json
+      X-GitHub-Api-Version: "2022-11-28"
   tasks:
-    - name: Require the AutoDeploy private checkout from the deployer
+    - name: Require the selected AAP, a supported tag path and the managed inputs
       ansible.builtin.assert:
-        that: autodeploy_secrets_dir is defined and autodeploy_secrets_dir is directory
-        fail_msg: Use the owning infrastructure entrypoint with the current AutoDeploy private checkout.
+        that:
+          - not ansible_check_mode
+          - ansible_limit | default('') == ''
+          - ansible_skip_tags | length == 0
+          - ansible_run_tags | list in [['all'], ['aiops_tra_prepare'], ['aiops_frontend_auth']]
+          - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
+          - aiops_cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
+          - cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
+          - aiops_cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
+          - usecase_target_aap is match('^aap[0-9]+-v(0[1-9]|[1-9][0-9])\Z')
+          - deployment_version == usecase_target_aap.split('-') | last
+          - counter_git_username | length > 0 and counter_git_token | length > 0
+          - usecase_target_aap in groups.get('aap_vms', [])
+          - hostvars[usecase_target_aap].vm_hypervisor | default('') in groups.get('hypervisors', [])
+        quiet: true
+        fail_msg: >-
+          Launch on the AutoDeploy inventory for a registered AAP, without a limit,
+          with one supported tag path and the existing repository credential.
+
+    # The AAP record in the shared inventory names its one owner hypervisor.
+    - name: Select the owner hypervisor and the local Gateway login
+      ansible.builtin.set_fact:
+        aiops_owner_name: "{{ hostvars[usecase_target_aap].vm_hypervisor }}"
+        aiops_base_login:
+          host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
+          aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
+          verify_ssl: true
+
+    - name: Create a private directory for the downloaded inputs
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: .aiops
+      register: aiops_scratch
+
+    # The inventory source cannot decrypt Vault values; read the shared
+    # encrypted file directly. The job's Vault credential decrypts it.
+    - name: Download the shared encrypted values of the AutoDeploy repository
+      ansible.builtin.get_url:
+        url: "https://api.github.com/repos/{{ cac_repository }}/contents/credentials/all_creds.yml?ref={{ cac_repository_ref }}"
+        dest: "{{ aiops_scratch.path }}/all_creds.yml"
+        url_username: "{{ counter_git_username }}"
+        url_password: "{{ counter_git_token }}"
+        force_basic_auth: true
+        unredirected_headers: [Authorization]
+        use_netrc: false
+        headers: "{{ aiops_github_headers | combine({'Accept': 'application/vnd.github.raw+json'}) }}"
+        mode: "0600"
+        timeout: 60
+
+    # One namespace, so no shared value mixes with this use case's variables.
+    - name: Load the shared values (SSH key, Setup reader, AIOps reader)
+      ansible.builtin.include_vars:
+        file: "{{ aiops_scratch.path }}/all_creds.yml"
+        name: autodeploy_vault
+
+    - name: Download the AIOps private settings at the catalog revision
+      ansible.builtin.get_url:
+        url: "https://api.github.com/repos/{{ aiops_cac_repository }}/tarball/{{ aiops_cac_repository_ref }}"
+        dest: "{{ aiops_scratch.path }}/aiops.tar.gz"
+        url_username: "{{ counter_git_username }}"
+        url_password: "{{ autodeploy_vault.vaulted_github_token_aiops_selfhealing_demo_secrets }}"
+        force_basic_auth: true
+        # The archive API redirects to a temporary download URL.
+        unredirected_headers: [Authorization]
+        use_netrc: false
+        headers: "{{ aiops_github_headers }}"
+        mode: "0600"
+        timeout: 60
+
+    - name: Create the AIOps settings directory
+      ansible.builtin.file:
+        path: "{{ aiops_scratch.path }}/aiops"
+        state: directory
+        mode: "0700"
+
+    - name: Unpack the AIOps private settings
+      ansible.builtin.unarchive:
+        src: "{{ aiops_scratch.path }}/aiops.tar.gz"
+        dest: "{{ aiops_scratch.path }}/aiops"
+        remote_src: true
+        extra_opts: [--strip-components=1]
+
+    - name: Remember the AIOps settings directory
+      ansible.builtin.set_fact:
+        aiops_secrets_dir: "{{ aiops_scratch.path }}/aiops"
 
     - name: Load the infra configuration
       ansible.builtin.include_vars:
-        dir: "{{ usecase_secrets_dir }}/aap-infra"
+        dir: "{{ aiops_secrets_dir }}/aap-infra"
         extensions: [yml]
 
     - name: Load the use case secrets
       ansible.builtin.include_vars:
-        file: "{{ usecase_secrets_dir }}/env_variables.yml"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # Same vault password (vault ID cac). Under one name, so none of its
-    # values mixes with this use case's variables.
-    - name: Load the AutoDeploy vault (SSH key, GoDaddy token, activation key)
-      ansible.builtin.include_vars:
-        file: "{{ autodeploy_secrets_dir }}/credentials/all_creds.yml"
-        name: autodeploy_vault
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # Use Ansible's actual per-owner inventory resolution, including group_vars
-    # and host_vars. An include_vars of an old all.vars file loses that context.
-    - name: Require the selected AAP and its exact inventory owner
-      ansible.builtin.assert:
-        that:
-          - usecase_infra_receipt_file is not defined
-          - aiops_owner_name in groups.get('hypervisors', [])
-          - usecase_target_aap in groups.get('aap_vms', [])
-          - hostvars[usecase_target_aap].vm_hypervisor == aiops_owner_name
-        quiet: true
-        fail_msg: The AAP must belong to the selected owner; receipt-aware deployment requires separate reconciliation.
+        file: "{{ aiops_secrets_dir }}/env_variables.yml"
 
     # Later add_host tasks create connection aliases, not saved VM entries.
     # Snapshot names before those tasks so aliases cannot suppress Define.
@@ -92,77 +152,69 @@
       ansible.builtin.set_fact:
         aiops_saved_inventory_hosts: "{{ groups.get('all', []) | list }}"
 
-    - name: Pick the shared values of the AutoDeploy inventory
+    - name: Pick the shared values of the owner hypervisor
       ansible.builtin.set_fact:
         aiops_net: "{{ shared.net_internal }}"
         aiops_dns_zone: "{{ shared.dns_zone }}"
-        aiops_dns_ttl: "{{ shared.dns_ttl }}"
-        aiops_public_ipv4: "{{ shared.robot_expected_server_ip }}"
         aiops_https_port: "{{ shared.host_web_edge_https_port }}"
         aiops_ssh_port: "{{ shared.host_ssh_internal_port }}"
         aiops_user: "{{ shared.host_automation_user }}"
         aiops_user_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
         aiops_ca_cert: "{{ shared.autodeploy_ca_cert }}"
       vars:
-        shared: >-
-          {{ hostvars[aiops_owner_name] }}
+        shared: "{{ hostvars[aiops_owner_name] }}"
 
-    # The private configuration selects versioned names and stable frontend aliases.
-    - name: Name the website and the proxied frontends
+    # Base publishes proxies only to guests in its inventory (the RHEL guests).
+    # The Zabbix appliance is not a Base guest, so its vhost stays in AIOps.
+    - name: Name the website and select the guest frontends that Base publishes
       ansible.builtin.set_fact:
         aiops_website_hostname: "{{ aiops_infra_website.record }}.{{ aiops_dns_zone }}"
-        aiops_proxies: >-
-          {{ aiops_proxies | default([]) + [item | combine({
+        aiops_guest_proxies: >-
+          {{ aiops_infra_proxies | selectattr('vm', 'in', aiops_infra_rhel_vms | map(attribute='name') | list) | list }}
+        aiops_edge_proxies: []
+
+    - name: Add the public name and upstream of each appliance frontend
+      ansible.builtin.set_fact:
+        aiops_edge_proxies: >-
+          {{ aiops_edge_proxies + [item | combine({
              'fqdn': item.record ~ '.' ~ aiops_dns_zone,
-             'upstream': item.scheme ~ '://' ~ (aiops_vm_list | selectattr('name', 'equalto', item.vm) | first).ip ~ ':' ~ item.port})] }}
-      vars:
-        aiops_vm_list: "{{ aiops_infra_rhel_vms + [zabbix_appliance_vm] }}"
-      loop: "{{ aiops_infra_proxies }}"
+             'upstream': item.scheme ~ '://' ~ zabbix_appliance_vm.ip ~ ':' ~ item.port})] }}
+      loop: "{{ aiops_infra_proxies | selectattr('vm', 'equalto', zabbix_appliance_vm.name) | list }}"
       loop_control:
         label: "{{ item.record }}"
 
-    # Keep the key inside the job-owned checkout so the outer always block
-    # removes it even when a later imported play or remote task fails.
-    - name: Keep the SSH key inside the private invocation directory
-      ansible.builtin.set_fact:
-        aiops_infra_ssh_key:
-          path: "{{ usecase_secrets_dir }}/infra-ssh-key"
+    - name: Require one publisher per frontend and HTTP guest services
+      ansible.builtin.assert:
+        that:
+          - aiops_edge_proxies | length + aiops_guest_proxies | length == aiops_infra_proxies | length
+          - aiops_guest_proxies | rejectattr('scheme', 'equalto', 'http') | list | length == 0
+        quiet: true
+        fail_msg: Each frontend must target the Zabbix appliance or an HTTP service on a saved RHEL guest.
 
-    - name: Write the SSH private key
-      ansible.builtin.copy:
-        content: "{{ autodeploy_vault.vaulted_linux_login }}"
-        dest: "{{ aiops_infra_ssh_key.path }}"
-        mode: "0600"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # The deployer's job runs on an AAP VM of the same internal network, so
-    # the hypervisor and the VMs are reached directly.
+    # The job runs on an AAP VM of the same internal network, so the
+    # hypervisor and the VMs are reached directly. The key comes from the
+    # job's Machine credential (AutoDeploy - Hypervisor SSH).
     - name: Add the hypervisor
       ansible.builtin.add_host:
         name: hypervisor
         ansible_host: "{{ aiops_net.address }}"
         ansible_port: "{{ aiops_ssh_port }}"
         ansible_user: "{{ aiops_user }}"
-        ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 
-    # Connection of the RHEL VMs: the role's setup (new VMs) and the TRA
-    # play (every run) log in as the automation account. The optional alias is
-    # a group, so setup and application plays reach the same actual VM host.
+    # The optional alias is a group, so setup and application plays reach the
+    # same VM. Guests created by this job are not yet in its inventory copy.
     - name: Add the RHEL VMs
       ansible.builtin.add_host:
         name: "{{ item.name }}"
         groups: "{{ item.inventory_alias | default(omit) }}"
         ansible_host: "{{ item.ip }}"
         ansible_user: "{{ aiops_user }}"
-        ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
       loop: "{{ aiops_infra_rhel_vms }}"
       loop_control:
         label: "{{ item.name }}"
 
-    # Fetch a single pinned task file on the controller. The outer invocation
-    # removes it with the private checkout even if the native child fails.
     - name: Prepare the shared TRA source only for the selected runtime guest
       when: ansible_run_tags | list == ['aiops_tra_prepare']
       block:
@@ -179,7 +231,7 @@
         - name: Download and verify only the pinned shared TRA tasks
           ansible.builtin.get_url:
             url: "https://api.github.com/repos/kvegh/Setup-Agentic-Dev-Environment/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}"
-            dest: "{{ usecase_secrets_dir }}/tra-common.yml"
+            dest: "{{ aiops_secrets_dir }}/tra-common.yml"
             checksum: "sha256:114353ca9a67ed05dc2c32b5c36474164baacfaffc786a10a68921448d8d1b13"
             headers:
               Authorization: "Bearer {{ autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment }}"
@@ -192,123 +244,6 @@
             timeout: 60
           vars:
             aiops_setup_commit: "d4c64cee1f437ef9969c842b3aa53704d1382af7"
-          no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Initialize protected deployment-only provenance when requested
-      ansible.builtin.include_tasks: tasks/lifecycle-initialize.yml
-      when: usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-- name: Capture deployment baselines before changing the hypervisor
-  hosts: hypervisor
-  gather_facts: false
-  become: true
-  tags: [always]
-  vars:
-    infra: "{{ hostvars['localhost'] }}"
-  tasks:
-    - name: Guard and capture only this tracked deployment
-      when: infra.usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-      block:
-        # nginx validates the complete active configuration before baseline capture.
-        # Justification: ../README.md#deployment-only-infrastructure-reversal.
-        - name: Require an applicable prior nginx configuration before recording its reversal
-          ansible.builtin.command:
-            argv: [nginx, -t]
-          changed_when: false
-          when: infra.aiops_lifecycle_full or infra.aiops_lifecycle_auth
-
-        - name: List existing domains before any provisioning
-          community.libvirt.virt:
-            command: list_vms
-          register: aiops_lifecycle_domains_before
-
-        - name: Bind selected infrastructure references to the actual provider
-          ansible.builtin.include_tasks: tasks/lifecycle-provider.yml
-
-        - name: Record selected reused infrastructure guests without creation authority
-          ansible.builtin.include_tasks: tasks/lifecycle-capture-vm.yml
-          vars:
-            aiops_lifecycle_vm: "{{ item }}"
-            aiops_lifecycle_created_by_this_run: false
-          loop: >-
-            {{ (infra.aiops_infra_rhel_vms | rejectattr('name', 'equalto', infra.aiops_tra_vm_name)
-                 | map('combine', {'os': 'rhel'}) | list)
-               + [infra.zabbix_appliance_vm | combine({'os': 'linux'})] }}
-          when:
-            - infra.aiops_lifecycle_full
-            - item.name in aiops_lifecycle_domains_before.list_vms
-
-        - name: Refuse unknown preexisting appliance administration before mutation
-          ansible.builtin.assert:
-            that: >-
-              not infra.aiops_lifecycle_full or infra.zabbix_appliance_vm.name not in aiops_lifecycle_domains_before.list_vms
-              or infra.zabbix_appliance_vm.name in
-                 (infra.aiops_lifecycle_previous.created_vms | default([]) | map(attribute='name') | list)
-            fail_msg: The preexisting appliance lacks protected creation provenance; do not overwrite its earlier administration state.
-            quiet: true
-
-        - name: Read current identities of previously created guests
-          community.libvirt.virt:
-            name: "{{ item.name }}"
-            command: get_xml
-          loop: "{{ infra.aiops_lifecycle_previous.created_vms | default([]) }}"
-          when: item.name in aiops_lifecycle_domains_before.list_vms
-          register: aiops_lifecycle_previous_domains
-
-        - name: Refuse replacement domains before touching prior guests
-          ansible.builtin.assert:
-            that: item.get_xml is search('<uuid>' ~ (item.item.uuid | regex_escape) ~ '</uuid>')
-            fail_msg: A prior deployment guest was replaced; reconcile its new identity before deployment.
-            quiet: true
-          loop: "{{ aiops_lifecycle_previous_domains.results }}"
-          when: not item.skipped | default(false)
-
-        - name: Read only the selected deployment network before provisioning
-          community.libvirt.virt_net:
-            name: "{{ infra.aiops_infra_network }}"
-            command: get_xml
-          register: aiops_lifecycle_network_before
-          when: infra.aiops_lifecycle_full
-
-        - name: Refuse overwriting a preexisting DHCP identity for a new guest
-          ansible.builtin.assert:
-            that: >-
-              not (aiops_lifecycle_network_before.get_xml | lower is
-                   search("mac=['\"]" ~ (item.mac | lower | regex_escape) ~ "['\"]"))
-            fail_msg: A new guest's MAC already has a DHCP reservation; reconcile its prior owner before provisioning.
-            quiet: true
-          loop: "{{ (infra.aiops_infra_rhel_vms | rejectattr('name', 'equalto', infra.aiops_tra_vm_name) | list) + [infra.zabbix_appliance_vm] }}"
-          when:
-            - infra.aiops_lifecycle_full
-            - item.name not in aiops_lifecycle_domains_before.list_vms
-
-        - name: Capture only the selected deployment file baselines
-          ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
-          vars:
-            aiops_lifecycle_capture_phase: before
-            aiops_lifecycle_target_host: hypervisor
-          loop: "{{ infra.aiops_lifecycle_file_targets }}"
-          loop_control:
-            loop_var: aiops_lifecycle_target
-
-        - name: Record which exact certificate identities already exist
-          ansible.builtin.stat:
-            path: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
-            follow: false
-          loop: "{{ [infra.aiops_website_hostname] + infra.aiops_proxies | map(attribute='fqdn') | list }}"
-          register: aiops_lifecycle_certificates_before
-          when: infra.aiops_lifecycle_full
-
-        - name: Require an absent certificate name to have no earlier lineage
-          ansible.builtin.include_tasks: tasks/lifecycle-certificate-before.yml
-          loop: "{{ aiops_lifecycle_certificates_before.results | default([]) }}"
-          loop_control:
-            loop_var: aiops_lifecycle_certificate
-          when:
-            - infra.aiops_lifecycle_full
-            - not aiops_lifecycle_certificate.stat.exists
 
 - name: Deploy the selected RHEL guests through shared Base jobs
   hosts: localhost
@@ -317,10 +252,6 @@
   no_log: "{{ autodeploy_no_log | default(false) }}"
   tags: [always]
   vars:
-    aiops_base_login:
-      host: "{{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST') }}"
-      aap_token: "{{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') }}"
-      verify_ssl: true
     # Runtime Deploy TRA alone requests the narrow preparation path. Ordinary
     # infrastructure excludes TRA; frontend authentication never provisions.
     aiops_shared_vms: >-
@@ -349,8 +280,7 @@
 # The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
 # publishes 443), with a certificate of the AutoDeploy CA for the AAP's public
 # name. So the TRA trusts that CA and resolves the public name to the AAP VM's
-# internal address (DNS name of its reservation, <VM name>.<domain>). Public
-# name: same rule as the AutoDeploy use case catalog (usecase_target_aap_fqdn).
+# internal address (DNS name of its reservation, <VM name>.<domain>).
 - name: Let the TRA reach the target AAP's MCP server
   hosts: tra
   gather_facts: false
@@ -374,7 +304,7 @@
   tasks:
     - name: Load the same AIOps account and Claude release as the MCP jobs
       ansible.builtin.include_vars:
-        file: "{{ usecase_secrets_dir }}/inventory/group_vars/claude_tra.yml"
+        file: "{{ infra.aiops_secrets_dir }}/inventory/group_vars/claude_tra.yml"
         name: aiops_tra_inputs
 
     - name: Check the connected guest before changing its configuration
@@ -411,21 +341,6 @@
         quiet: true
         fail_msg: An existing TRA account must have a positive UID and the selected home.
 
-    - name: Capture only the selected TRA file baselines
-      ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
-      vars:
-        aiops_lifecycle_capture_phase: before
-        aiops_lifecycle_target_host: tra
-      loop:
-        - {path: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt, kind: file}
-        - path: /etc/hosts
-          kind: line
-          pattern: '\s{{ aap_fqdn | regex_escape }}$'
-      loop_control:
-        loop_var: aiops_lifecycle_target
-      when: infra.usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
     # Path also in templates/claude-user-settings.json.j2 (NODE_EXTRA_CA_CERTS).
     - name: Trust the AutoDeploy CA
       ansible.builtin.copy:
@@ -447,97 +362,63 @@
 
     - name: Apply the verified shared TRA tasks on the selected guest
       ansible.builtin.include_tasks:
-        file: "{{ usecase_secrets_dir }}/tra-common.yml"
+        file: "{{ infra.aiops_secrets_dir }}/tra-common.yml"
         apply:
           tags: [aiops_tra_prepare]
 
-    - name: Capture only the actual selected TRA preparation outcome
-      ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
-      vars:
-        aiops_lifecycle_capture_phase: applied
-        aiops_lifecycle_target_host: tra
-      loop:
-        - {path: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt, kind: file}
-        - path: /etc/hosts
-          kind: line
-          pattern: '\s{{ aap_fqdn | regex_escape }}$'
-      loop_control:
-        loop_var: aiops_lifecycle_target
-      when: infra.usecase_infra_receipt_file is defined
+# Base "Publish HTTPS reverse proxy" requires /etc/nginx/<guest>.htpasswd.
+# All frontends use the same AIOps login list; the Zabbix vhost reads
+# aiops_infra_htpasswd_file. Every tag path writes them, so the bounded
+# aiops_frontend_auth update and the TRA path both find current files.
+- name: Write the Basic-auth files of the frontends
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tags: [always]
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+  tasks:
+    - name: Write one Basic-auth file per frontend owner
+      ansible.builtin.copy:
+        content: "{{ infra.vaulted_aiops_frontend_htpasswd }}\n"
+        dest: "{{ item }}"
+        owner: root
+        group: nginx
+        mode: "0640"
+      loop: >-
+        {{ [infra.aiops_infra_htpasswd_file]
+           + infra.aiops_guest_proxies | map(attribute='vm') | unique
+             | map('regex_replace', '^(.*)$', '/etc/nginx/\1.htpasswd') | list }}
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
-# Lean AutoDeploy pattern (11-dns-record-publish.yml): GoDaddy v3 API with
-# ansible.builtin.uri (no maintained collection has a GoDaddy module), write
-# when different, wait for public DNS. Names are never deleted.
-- name: Publish the public DNS names
+# Base DNS waits for the public answer, so certbot can follow.
+- name: Publish the website and appliance names through Base
   hosts: localhost
   connection: local
   gather_facts: false
-  vars:
-    dns_api: "https://api.godaddy.com/v3/domains/zones/{{ aiops_dns_zone | urlencode }}/dns-records"
-    dns_token: "{{ autodeploy_vault.vaulted_controller_credentials_godaddy_dns_api_token }}"
-    dns_records: "{{ [aiops_infra_website.record] + aiops_infra_proxies | map(attribute='record') | list }}"
+  no_log: "{{ autodeploy_no_log | default(false) }}"
   tasks:
-    - name: Read the existing A records
-      ansible.builtin.uri:
-        url: "{{ dns_api }}?type=A&name={{ item | urlencode }}"
-        headers:
-          Authorization: "Bearer {{ dns_token }}"
-        timeout: 30
-      loop: "{{ dns_records }}"
-      register: dns_existing
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Persist original selected DNS identities before changing them
-      ansible.builtin.include_tasks: tasks/lifecycle-dns-before.yml
-      when: usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Create or update the A records that differ
-      ansible.builtin.uri:
-        url: "{{ dns_api }}{{ '/' ~ (found[0].recordId | urlencode) if found | length > 0 else '' }}"
-        method: "{{ 'PUT' if found | length > 0 else 'POST' }}"
-        headers:
-          Authorization: "Bearer {{ dns_token }}"
-        body_format: json
-        body:
-          name: "{{ item.item }}"
-          type: A
-          data: "{{ aiops_public_ipv4 }}"
-          ttl: "{{ aiops_dns_ttl | int }}"
-        status_code: "{{ 200 if found | length > 0 else 201 }}"
-        timeout: 30
-      vars:
-        found: "{{ item.json['items'] }}"
-      loop: "{{ dns_existing.results }}"
-      when: >-
-        found | map(attribute='data') | list != [aiops_public_ipv4]
-        or found | map(attribute='ttl') | map('int') | list != [aiops_dns_ttl | int]
-      changed_when: true
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    - name: Persist the actual selected DNS publication outcome
-      ansible.builtin.include_tasks: tasks/lifecycle-dns-applied.yml
-      when: usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-    # certbot and the checks need the public answer, not only the provider's.
-    - name: Wait until public DNS returns exactly the public address
-      ansible.builtin.uri:
-        url: "https://dns.google/resolve?name={{ (item ~ '.' ~ aiops_dns_zone) | urlencode }}&type=A"
-        timeout: 30
-      register: dns_public
-      until: >-
-        dns_public.json.Answer | default([]) | selectattr('type', 'equalto', 1)
-        | map(attribute='data') | list == [aiops_public_ipv4]
-      retries: 180
-      delay: 5
-      loop: "{{ dns_records }}"
+    - name: Publish each name on the owner hypervisor
+      ansible.controller.job_launch:
+        aap_hostname: "{{ aiops_base_login.host }}"
+        aap_token: "{{ aiops_base_login.aap_token }}"
+        aap_validate_certs: true
+        organization: Default
+        name: Publish DNS A record
+        limit: "{{ aiops_owner_name }}"
+        extra_vars:
+          dns_record_name: "{{ item }}"
+        wait: true
+        interval: 5
+        timeout: 1800
+      loop: "{{ [aiops_infra_website.record] + aiops_edge_proxies | map(attribute='record') | list }}"
+      register: aiops_dns_jobs
+      failed_when: aiops_dns_jobs is failed or aiops_dns_jobs.status | default('') != 'successful'
 
 # AutoDeploy's web edge stage installed nginx and certbot; its catch-all
 # server answers initial ACME HTTP-01 challenges on port 80. The website
 # also retains its own HTTP redirect and challenge location on later updates.
-- name: Configure the web edge of this environment
+- name: Configure the website and the appliance frontend
   hosts: hypervisor
   gather_facts: false
   become: true
@@ -556,7 +437,7 @@
 
     # Switched off: the placeholder as index; content.html is in place, so
     # the Zabbix content check stays green. Never overwritten here: the
-    # lifecycle jobs own the pages.
+    # website jobs own the pages.
     - name: Render the website pages
       ansible.builtin.template:
         src: "{{ playbook_dir }}/../web/{{ item.src }}"
@@ -568,20 +449,10 @@
         - {src: disabled.html.j2, dest: index.html}
         - {src: content.html.j2, dest: content.html}
 
-    - name: Write the Basic-auth file of the proxied frontends
-      tags: [aiops_frontend_auth]
-      ansible.builtin.copy:
-        content: "{{ infra.vaulted_aiops_frontend_htpasswd }}\n"
-        dest: "{{ htpasswd_file }}"
-        owner: root
-        group: nginx
-        mode: "0640"
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
     # certbot is the hypervisor's ACME client; no certified module drives it.
     # Without --email/--agree-tos it uses the account AutoDeploy registered
     # and fails if there is none, instead of accepting terms on its own.
-    # Justification: ../README.md#deployment-only-infrastructure-reversal.
+    # Justification: ../README.md#architecture.
     - name: Obtain the Let's Encrypt certificates
       ansible.builtin.command:
         argv:
@@ -594,14 +465,14 @@
           - "{{ item }}"
           - --non-interactive
         creates: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
-      loop: "{{ [website_hostname] + infra.aiops_proxies | map(attribute='fqdn') | list }}"
+      loop: "{{ [website_hostname] + infra.aiops_edge_proxies | map(attribute='fqdn') | list }}"
 
-    - name: Write the vhosts of the proxied frontends
+    - name: Write the vhost of the appliance frontend
       ansible.builtin.template:
         src: proxy-vhost.conf.j2
         dest: "/etc/nginx/conf.d/{{ item.fqdn }}.conf"
         mode: "0644"
-      loop: "{{ infra.aiops_proxies }}"
+      loop: "{{ infra.aiops_edge_proxies }}"
       loop_control:
         label: "{{ item.fqdn }}"
 
@@ -620,52 +491,99 @@
         name: nginx
         state: reloaded
 
-    - name: Capture only the selected applied hypervisor file state
-      ansible.builtin.include_tasks: tasks/lifecycle-capture-file.yml
-      vars:
-        aiops_lifecycle_capture_phase: applied
-        aiops_lifecycle_target_host: hypervisor
-      loop: "{{ infra.aiops_lifecycle_file_targets | default([]) }}"
-      loop_control:
-        loop_var: aiops_lifecycle_target
-      when: infra.usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-      tags: [always]
-
-    - name: Capture exact fingerprints only for newly issued certificates
-      ansible.builtin.include_tasks: tasks/lifecycle-capture-certificate.yml
-      loop: "{{ aiops_lifecycle_certificates_before.results | default([]) }}"
-      loop_control:
-        loop_var: aiops_lifecycle_certificate
-      when:
-        - infra.usecase_infra_receipt_file is defined
-        - not aiops_lifecycle_certificate.stat.exists
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-
-- name: Check the public names and clean up
+- name: Check the website and the appliance frontend
   hosts: localhost
   connection: local
   gather_facts: false
   tasks:
     # 401 proves DNS, certificate, vhost and Basic auth, also before the
     # application behind it runs.
-    - name: Check the website (200) and the proxied frontends (401)
+    - name: Check the website (200) and the appliance frontend (401)
       ansible.builtin.uri:
         url: "https://{{ item }}/"
         status_code: "{{ 200 if item == aiops_website_hostname else 401 }}"
         timeout: 30
-      loop: "{{ [aiops_website_hostname] + aiops_proxies | map(attribute='fqdn') | list }}"
+      loop: "{{ [aiops_website_hostname] + aiops_edge_proxies | map(attribute='fqdn') | list }}"
 
-    - name: Remove the SSH private key file
+# Migration from releases before 2.12.0: AIOps wrote these vhosts itself at
+# the path Base now owns. Base refuses a file without its own marker, so
+# remove only the old AIOps-managed file. Delete this play once no hypervisor
+# has such a file. nginx keeps the loaded configuration until Base reloads.
+- name: Hand the guest frontends over to Base
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  tags: [never, aiops_tra_prepare]
+  vars:
+    infra: "{{ hostvars['localhost'] }}"
+  tasks:
+    - name: Read each existing guest vhost
+      ansible.builtin.slurp:
+        src: "/etc/nginx/conf.d/{{ item.record }}.{{ infra.aiops_dns_zone }}.conf"
+      loop: "{{ infra.aiops_guest_proxies }}"
+      loop_control:
+        label: "{{ item.record }}"
+      register: aiops_old_vhosts
+      # A missing file is the normal case after the handover.
+      failed_when: false
+
+    - name: Remove only vhosts that the earlier AIOps releases wrote
       ansible.builtin.file:
-        path: "{{ aiops_infra_ssh_key.path }}"
+        path: "/etc/nginx/conf.d/{{ item.item.record }}.{{ infra.aiops_dns_zone }}.conf"
         state: absent
-      tags: [always]
+      loop: "{{ aiops_old_vhosts.results }}"
+      loop_control:
+        label: "{{ item.item.record }}"
+      when:
+        - item.content is defined
+        - (item.content | b64decode).splitlines()[:1] == ['# Managed by aiops-selfhealing-demo (playbooks/aap-infra.yml)']
 
-    - name: Publish complete deployment effects only after normal verification
-      ansible.builtin.include_tasks: tasks/lifecycle-write-receipt.yml
-      vars:
-        aiops_lifecycle_complete: true
-      when: usecase_infra_receipt_file is defined
-      no_log: "{{ autodeploy_no_log | default(false) }}"
-      tags: [always]
+- name: Publish the guest frontends through Base
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  no_log: "{{ autodeploy_no_log | default(false) }}"
+  tags: [never, aiops_tra_prepare]
+  module_defaults:
+    ansible.controller.job_launch:
+      aap_hostname: "{{ aiops_base_login.host }}"
+      aap_token: "{{ aiops_base_login.aap_token }}"
+      aap_validate_certs: true
+      organization: Default
+      limit: "{{ aiops_owner_name }}"
+      wait: true
+      interval: 5
+      timeout: 1800
+  tasks:
+    - name: Publish the name of each guest frontend
+      ansible.controller.job_launch:
+        name: Publish DNS A record
+        extra_vars:
+          dns_record_name: "{{ item.record }}"
+      loop: "{{ aiops_guest_proxies }}"
+      loop_control:
+        label: "{{ item.record }}"
+      register: aiops_guest_dns_jobs
+      failed_when: aiops_guest_dns_jobs is failed or aiops_guest_dns_jobs.status | default('') != 'successful'
+
+    - name: Publish each guest frontend behind TLS and Basic auth
+      ansible.controller.job_launch:
+        name: Publish HTTPS reverse proxy
+        extra_vars:
+          dns_record_name: "{{ item.record }}"
+          proxy_guest: "{{ item.vm }}"
+          proxy_port: "{{ item.port | int }}"
+      loop: "{{ aiops_guest_proxies }}"
+      loop_control:
+        label: "{{ item.record }}"
+      register: aiops_guest_proxy_jobs
+      failed_when: aiops_guest_proxy_jobs is failed or aiops_guest_proxy_jobs.status | default('') != 'successful'
+
+    - name: Check each guest frontend asks for Basic auth (401)
+      ansible.builtin.uri:
+        url: "https://{{ item.record }}.{{ aiops_dns_zone }}/"
+        status_code: 401
+        timeout: 30
+      loop: "{{ aiops_guest_proxies }}"
+      loop_control:
+        label: "{{ item.record }}"

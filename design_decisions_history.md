@@ -1,5 +1,57 @@
 # Design decisions history
 
+## Direct infrastructure entry on the AutoDeploy inventory, Base publish jobs, lifecycle removal — 2026-12-21 06:40 CET
+
+User decisions (2026-12-21 CET, AIOps cleanup discussion; exact message
+times not retained):
+
+- Approved (rewrite A): the prerequisite job runs `playbooks/aap-infra.yml`
+  directly on Base's **AutoDeploy** inventory. Removed: `deploy-infrastructure.yml`
+  (owner/AIOps checkout download, nested `ansible-playbook`, CMDB owner lookup,
+  custom cleanup). The owner hypervisor now comes from the AAP record
+  (`vm_hypervisor`) in that inventory. Reason: Base already supplies this
+  inventory with update on launch; the nested run existed only to rebuild it,
+  and the job container is temporary, so no cleanup machinery is needed.
+- Approved (B): DNS records use Base **Publish DNS A record**; the CCNG
+  frontend on TRA uses Base **Publish HTTPS reverse proxy**. AIOps's own
+  GoDaddy API tasks and the CCNG vhost are removed.
+- Approved (item 3): all receipt/lifecycle reversal code is removed
+  (`lifecycle-*.yml`, `tasks/lifecycle-*.yml`, receipt branches, its test).
+  Use-case removal is not a current goal. This supersedes the deployment-only
+  reversal decisions of 2026-12-13 for this repository.
+- Approved (item 6): the README is shortened to current facts; earlier
+  states stay in this history.
+
+Agent choices (within the approved A/B scope, not separate user decisions):
+
+- The prerequisite job gains the Base credential **AutoDeploy - Hypervisor
+  SSH** (same automation account and key as before), replacing the temporary
+  key file. Connections keep their existing direct addresses and SSH options.
+- Only `credentials/all_creds.yml` is read from the AutoDeploy repository
+  (one file through the contents API), not the whole archive.
+- Base does not cover everything. Kept in AIOps: the Zabbix frontend vhost and
+  certificate (the vendor appliance is not a Base inventory guest), and the
+  website edge (no Base static-site job). Base's proxy requires
+  `/etc/nginx/<guest>.htpasswd`; AIOps writes it from the existing frontend
+  htpasswd value on every tag path.
+- The CCNG frontend is published on the `aiops_tra_prepare` path, because TRA
+  exists only after that path; the full path no longer publishes it.
+- One migration play removes the CCNG vhost written by earlier AIOps releases
+  (only a file with the old AIOps header) so Base can own that path. Delete the
+  play once no hypervisor has such a file.
+- The `aiops_tra_prepare` and `aiops_frontend_auth` tag contracts and the
+  **AIOps - Deploy TRA** caller are unchanged.
+
+Verification (ansible-core 2.14.18; the project's core 2.20 EE is not
+available on this host): `--syntax-check` passed for all playbooks with stub
+collections; `test_autodeploy_inventory` (rewritten for the new owner
+selection, 4 cases), `test_shared_vm_jobs`, `test_website_disable_cleanup`
+and the browser test passed. Three modules need core 2.20; with a local
+import shim their pass/fail results equal 2.11.0. The core 2.20 run, the Base
+publish jobs and any live deployment remain unverified. No AAP call.
+
+Implementation commit: pending (recorded in the next documentation commit).
+
 ## Development logging switch, current CMDB owner match, legacy Zabbix removal — 2026-12-20 23:20 CET
 
 User decisions (2026-12-20 CET, AIOps cleanup discussion; exact message

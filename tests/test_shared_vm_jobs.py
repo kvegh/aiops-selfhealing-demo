@@ -110,7 +110,9 @@ class SharedVmJobTests(unittest.TestCase):
             aiops_infra_rhel_vms=self.guests, aiops_tra_vm_name=self.guests[0]['name'],
             aiops_owner_name='fixture-owner', aiops_infra_network='internal', aiops_infra_vm_dir='/opt/vms',
             cac_repository='example/base-private', cac_repository_ref='main',
-            aiops_user='fixture-user', aiops_infra_ssh_key={'path': '/tmp/unused-fixture-key'})
+            aiops_user='fixture-user',
+            # The first play derives this login from the job's AAP credential.
+            aiops_base_login=dict(host='https://aap.example.invalid', aap_token='synthetic-token', verify_ssl=True))
         self.env = {**os.environ, 'ANSIBLE_COLLECTIONS_PATH': str(self.work / 'collections'),
                     'ANSIBLE_LOCAL_TEMP': str(self.work / 'ansible-tmp'), 'ANSIBLE_NOCOLOR': '1',
                     'AAP_HOSTNAME': 'https://aap.example.invalid', 'AAP_TOKEN': 'synthetic-token'}

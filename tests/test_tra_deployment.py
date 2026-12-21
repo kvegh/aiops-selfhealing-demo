@@ -2,7 +2,7 @@
 
 The small controller action substitutes record child launches instead of calling
 AAP. They test parent target/order/failure behavior, not controller API/RBAC.
-Reason/dependencies: README.md#tra-control-source-tests. No managed host,
+Reason/dependencies: README.md#tests. No managed host,
 credential source, network service or provider is contacted.
 """
 
@@ -29,7 +29,7 @@ JOBS = [
 ]
 
 # This test-only substitute lets the native executor exercise the actual play.
-# It never opens a connection. See README.md#tra-control-source-tests.
+# It never opens a connection. See README.md#tests.
 ACTION = r"""
 import json
 from pathlib import Path
@@ -231,7 +231,7 @@ class LookupModule(LookupBase):
         fixture.write_text("---\n[]\n")
         args["url"] = fixture.as_uri()
         args["checksum"] = "sha256:" + hashlib.sha256(fixture.read_bytes()).hexdigest()
-        values = {"usecase_secrets_dir": str(self.work),
+        values = {"aiops_secrets_dir": str(self.work),
                   "autodeploy_vault": {"vaulted_github_token_setup_agentic_dev_environment": "fixture"},
                   "aiops_infra_rhel_vms": [{"name": self.values["aiops_tra_vm_name"]}]}
         self.inventory.write_text("localhost ansible_connection=local\n[tra]\ntra-aiops-v91\n")
@@ -280,7 +280,7 @@ class LookupModule(LookupBase):
             with self.subTest(host=hostname, home=home):
                 facts = {"hostname": hostname, "distribution": "RedHat", "distribution_major_version": "9",
                          "architecture": "x86_64", "getent_passwd": {"fixture": ["x", "1000", "1000", "", home]}}
-                result, _ = self.run_play({"usecase_secrets_dir": str(source), "ansible_facts": facts},
+                result, _ = self.run_play({"aiops_secrets_dir": str(source), "ansible_facts": facts},
                                           play=[prepare], tags="aiops_tra_prepare")
                 self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
                 self.assertEqual(marker.exists(), allowed)

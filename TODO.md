@@ -35,6 +35,16 @@ not implement it or authorize a deployment, retirement or credential change.
   the intended protection with the current demo scope before implementation;
   do not restore the retired toggle code or claim this is deployed. Preserve
   the upstream web-ports-only ban policy; nginx jails must not block SSH.
+- **Stable website alias `redhat.<zone>` (approved 2026-12-20, not implemented):**
+  a DNS CNAME to `redhat.vXY.<zone>`, covered by the website vhost and
+  certificate; it replaces the legacy production website. Base **Publish DNS
+  A record** writes only A records and refuses a CNAME on its name, so the
+  alias needs its own AIOps task or a Base extension; agree this first. The
+  alias's fate at AIOps retirement is still open with the user.
+- **Live verification of 2.12.0:** run the core 2.20 test suites, one full
+  use-case deployment and **AIOps - Deploy TRA** on an authorized AAP. Check
+  the Base publish jobs (first live use), the CCNG vhost handover and a repeat
+  run without changes.
 - **Further verification:** formal after-rewrite review and a deliberate
   repeat-run/idempotency review remain separate deferred work. Source tests and
   the previously accepted demos do not complete them. The 2.6.0 TRA entrypoint

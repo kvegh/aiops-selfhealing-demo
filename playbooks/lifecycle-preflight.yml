@@ -1,5 +1,0 @@
----
-- name: Check only recorded AIOps infrastructure reversal preconditions
-  ansible.builtin.import_playbook: lifecycle-reverse.yml
-  vars:
-    aiops_lifecycle_expected_phase: preflight

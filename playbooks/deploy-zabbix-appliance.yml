@@ -4,9 +4,9 @@
 # its first play, whose facts on localhost it reads (configuration of the
 # -secrets checkout, connection of the hypervisor): aiops_infra_network,
 # aiops_infra_vm_dir, aiops_infra_image_dir, aiops_infra_wait_timeout,
-# zabbix_appliance_image, zabbix_appliance_vm, aiops_user, aiops_user_keys,
-# aiops_infra_ssh_key and the vaulted appliance root password hash/bootstrap
-# password.
+# zabbix_appliance_image, zabbix_appliance_vm, aiops_user, aiops_user_keys
+# and the vaulted appliance root password hash/bootstrap password. The SSH key
+# comes from the job's Machine credential (AutoDeploy - Hypervisor SSH).
 #
 # The VM's DHCP reservation on the internal network (so the network's DNS
 # answers <name>.<domain>), the appliance image downloaded and unpacked, the
@@ -89,17 +89,6 @@
               address: "{{ vm.mac }}"
         autostart: true
       when: vm.name not in defined_vms.stdout_lines
-      register: aiops_lifecycle_appliance_created
-
-    - name: Capture actual appliance creation separately from reused guests
-      ansible.builtin.include_tasks: tasks/lifecycle-capture-vm.yml
-      vars:
-        aiops_lifecycle_vm: "{{ vm | combine({'os': 'linux'}) }}"
-        aiops_lifecycle_created_by_this_run: true
-      when:
-        - infra.usecase_infra_receipt_file is defined
-        - aiops_lifecycle_appliance_created.changed
-      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # The Zabbix CaC job (after the AAP content) needs the API.
     - name: Wait for the Zabbix frontend
@@ -125,7 +114,6 @@
         ansible_port: 22
         ansible_ssh_timeout: 10
         ansible_user: "{{ aiops_user }}"
-        ansible_ssh_private_key_file: "{{ aiops_infra_ssh_key.path }}"
 
 # The stock appliance has Python 3.6.8; the selected core 2.20 requires
 # target Python 3.9+. Builtin user/file/copy and authorized_key cannot run
