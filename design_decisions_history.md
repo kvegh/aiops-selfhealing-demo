@@ -9,7 +9,7 @@
   and changed range choices to `<name> - <start>-<end>` lines. Job 11's own
   output was not readable from here (no v53 access); the cause is confirmed
   from source, not from its log.
-- **Change (2.14.0, routine fix):** expect and send `define_vm_memory_gib`
+- **Change (2.14.0, routine fix, commit `e255563`):** expect and send `define_vm_memory_gib`
   (saved MiB // 1024) and the exact `aiops - …` range line from the Base form;
   stop if that line is missing or not unique. Test fixtures updated.
 - **Verification:** `test_shared_vm_jobs` 9/9 on core 2.14. Live rerun pending.
