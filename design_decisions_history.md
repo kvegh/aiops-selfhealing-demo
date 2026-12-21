@@ -1,5 +1,15 @@
 # Design decisions history
 
+## Send Define new VM choice answers as text — 2026-12-21 CET
+
+- **Finding:** rerun Job 125 (v49) failed again in prerequisite Job 17 (v53),
+  now 8 tasks later, at the Define new VM launch. Inferred cause (Job 17 log not
+  readable from here): with core 2.20 native types, memory and disk became
+  integers; AAP compares multiple-choice answers with text choices.
+- **Change (2.14.1, patch):** send both as text, as Base's own TRA-dev caller does.
+- **Verification:** `test_shared_vm_jobs` 9/9 on core 2.14 (cannot show native
+  integer behaviour). Live rerun pending.
+
 ## Match the current Define new VM form — 2026-12-21 CET
 
 - **Finding:** the first live AIOps deployment (Job 124 — Deploy defined

@@ -47,9 +47,10 @@
       define_vm_address: "{{ aiops_shared_vm.ip }}"
       define_vm_mac: "{{ aiops_shared_vm.mac }}"
       define_vm_vcpus: "{{ aiops_shared_vm.vcpus }}"
-      # Base offers whole GiB choices; saved AIOps sizes are multiples of 1024 MiB.
-      define_vm_memory_gib: "{{ (aiops_shared_vm.memory_mib | int) // 1024 }}"
-      define_vm_disk_gib: "{{ aiops_shared_vm.disk_size[:-1] | int }}"
+      # Multiple-choice answers must be text (as Base's own caller sends them);
+      # AAP rejects native integers. Saved sizes are multiples of 1024 MiB.
+      define_vm_memory_gib: "{{ ((aiops_shared_vm.memory_mib | int) // 1024) | string }}"
+      define_vm_disk_gib: "{{ aiops_shared_vm.disk_size[:-1] }}"
     wait: true
     interval: 5
     timeout: 7200

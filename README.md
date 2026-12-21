@@ -20,15 +20,15 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.14.0
+## Current state — 2.14.1
 
-Source **2.14.0** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
+Source **2.14.1** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
 and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
 inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
 stable alias, **Publish HTTPS reverse proxy**).
 
-- **Define new VM form (2.14.0):** AIOps sends `define_vm_memory_gib` (saved
-  MiB divided by 1024) and the exact range line `aiops - <start>-<end>` read from
+- **Define new VM form (2.14.0, 2.14.1):** AIOps sends `define_vm_memory_gib` (saved
+  MiB divided by 1024, as text) and the exact range line `aiops - <start>-<end>` read from
   the Base form. This matches the Base form change of 2026-12-20; the first live
   deployment (Job 124 on v49 → Job 11 on v53) failed on the old inputs.
 - **Stable website alias:** `redhat.<zone>` is a CNAME to the website of the
