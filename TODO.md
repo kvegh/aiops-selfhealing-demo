@@ -35,10 +35,12 @@ not implement it or authorize a deployment, retirement or credential change.
   the intended protection with the current demo scope before implementation;
   do not restore the retired toggle code or claim this is deployed. Preserve
   the upstream web-ports-only ban policy; nginx jails must not block SSH.
-- **Stable website alias — retirement (open):** 2.13.0 implements the alias
-  through Base **Publish DNS A record** (it follows the latest deployment).
-  What happens to the alias when its current AIOps target is retired is still
-  open with the user. Live verification of the alias is pending.
+- **Stable website alias — first deployment (open):** 2.13.0 implements the
+  alias through Base **Publish DNS A record**. The legacy production website
+  still holds `redhat.<zone>` as an A record (checked 2026-12-21), and Base
+  stops on an A record at the alias name. Removing that A record, the legacy
+  vhost and the pinned legacy templates (approved 2026-12-20) is not
+  implemented or run yet. Live verification of the alias is pending.
 - **SSH host-key verification (future; user decision 2026-12-21 09:09 CET):** the
   hypervisor connections still disable host-key checks. The planned fix is
   an SSH certificate authority, tracked in the AutoDeploy repository's

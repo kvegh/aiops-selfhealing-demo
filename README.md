@@ -37,7 +37,8 @@ stable alias, **Publish HTTPS reverse proxy**).
   `dns_alias_name` from the private `aiops_infra_website.alias`; Base moves an
   existing alias to this deployment. The website vhost and its certificate
   (same certificate name, expanded) cover the alias. The previously deployed
-  website keeps only its versioned name.
+  website keeps only its versioned name. Retirement leaves the CNAME in place
+  (it then points at a removed name); the next deployment moves it.
 
 - The infrastructure entry `playbooks/aap-infra.yml` runs directly as the
   target-local prerequisite job on Base's **AutoDeploy** inventory. The old

@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Leave the website alias on retirement — 2026-12-21 10:24 CET
+
+- **Decision (user, 2026-12-21; recorded 10:24 CET):** when the AIOps
+  deployment is retired, the CNAME `redhat.<zone>` stays. It then points at a
+  removed name until the next AIOps deployment moves it. Only one AIOps
+  deployment exists at a time.
+- **No code change:** Base `instance-retire.yml` deletes only A records with
+  the version label, so it already leaves the CNAME (source review, not a
+  live run).
+- **Finding (agent, 2026-12-21):** public DNS still returns an A record for
+  `redhat.<zone>` (legacy production website). Base **Publish DNS A record**
+  stops on an A record at the alias name, so the first alias publication will
+  stop until that record is removed. The removal is approved (2026-12-20) but
+  not implemented or run. Documentation only.
+
 ## Expect Base's guest FQDN in the saved-guest comparison — 2026-12-21 CET
 
 - **Finding:** rerun Job 128 (v49) → prerequisite Job 23 (v53) now passed
