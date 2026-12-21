@@ -14,7 +14,12 @@
   before the first guest login, with the existing infra wait timeout. sshd and
   the appliance stay as shipped. Test added for the wait.
 - **Verification:** the new test's check passed standalone; the full test
-  module needs core 2.20 (not available here). Live rerun pending.
+  module needs core 2.20 (not available here).
+- **Live result (2026-12-21 22:23 CET):** rerun Job 26 — Deploy defined
+  UseCases to AAP (aap27-v56) → Job 28 passed the SSH wait and the full guest
+  setup (bootstrap, shared key with sudo, root hash). Job 28 then failed at
+  Job 43 — Publish DNS A record (`redhat` alias): an address record exists at
+  the alias name, as recorded in the 2026-12-21 10:24 entry. Documentation only.
 
 ## Live deployment attempts recorded — 2026-12-21 CET
 
