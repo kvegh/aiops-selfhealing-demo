@@ -1,5 +1,11 @@
 # Design decisions history
 
+## SSH host certificates recorded as future work — 2026-12-21 CET
+
+- **Decision (user, 2026-12-21 09:09 CET):** host-key verification moves to a future SSH
+  certificate authority in AutoDeploy. AIOps keeps its current settings until then.
+- **Change:** `TODO.md` entry only; no version change.
+
 ## Direct infrastructure entry on the AutoDeploy inventory, Base publish jobs, lifecycle removal — 2026-12-21 06:40 CET
 
 User decisions (2026-12-21 CET, AIOps cleanup discussion; exact message

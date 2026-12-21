@@ -41,6 +41,10 @@ not implement it or authorize a deployment, retirement or credential change.
   A record** writes only A records and refuses a CNAME on its name, so the
   alias needs its own AIOps task or a Base extension; agree this first. The
   alias's fate at AIOps retirement is still open with the user.
+- **SSH host-key verification (future; user decision 2026-12-21 09:09 CET):** the
+  hypervisor connections still disable host-key checks. The planned fix is
+  an SSH certificate authority, tracked in the AutoDeploy repository's
+  `TODO.md`; switch AIOps to strict checks when it exists.
 - **Live verification of 2.12.0:** run the core 2.20 test suites, one full
   use-case deployment and **AIOps - Deploy TRA** on an authorized AAP. Check
   the Base publish jobs (first live use), the CCNG vhost handover and a repeat
