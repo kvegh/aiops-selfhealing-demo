@@ -21,7 +21,7 @@
         inventory: AAP Base
         playbook: playbooks/vm-define.yml
         inputs: [define_vm_name, define_vm_hypervisor, define_vm_os, define_vm_vcpus,
-                 define_vm_memory_mib, define_vm_disk_gib, define_vm_range, define_vm_address, define_vm_mac]
+                 define_vm_memory_gib, define_vm_disk_gib, define_vm_range, define_vm_address, define_vm_mac]
       Deploy defined VMs:
         inventory: AutoDeploy
         playbook: playbooks/vm-deploy.yml
@@ -63,6 +63,18 @@
     expected: "{{ aiops_base_forms[item.name] }}"
     questions: "{{ aiops_base_surveys[item.name].spec }}"
   loop: "{{ aiops_base_templates }}"
+
+# Base offers ranges as "<name> - <start>-<end>" lines; send the exact AIOps line.
+- name: Select the AIOps address range line offered by Define new VM
+  ansible.builtin.set_fact:
+    aiops_base_range_choice: "{{ aiops_range_lines | first }}"
+  failed_when: aiops_range_lines | length != 1
+  vars:
+    aiops_range_question: >-
+      {{ aiops_base_surveys['Define new VM'].spec | selectattr('variable', 'equalto', 'define_vm_range') | first }}
+    aiops_range_lines: >-
+      {{ (aiops_range_question.choices.splitlines() if aiops_range_question.choices is string
+          else aiops_range_question.choices) | select('match', '^aiops - ') | list }}
 
 - name: Verify the shared inventory source before changing Git
   ansible.builtin.set_fact:

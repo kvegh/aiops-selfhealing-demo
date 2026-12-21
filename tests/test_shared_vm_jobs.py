@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FORMS = {
     'Define new VM': ('AAP Base', 'playbooks/vm-define.yml', [
         'define_vm_name', 'define_vm_hypervisor', 'define_vm_os', 'define_vm_vcpus',
-        'define_vm_memory_mib', 'define_vm_disk_gib', 'define_vm_range', 'define_vm_address', 'define_vm_mac']),
+        'define_vm_memory_gib', 'define_vm_disk_gib', 'define_vm_range', 'define_vm_address', 'define_vm_mac']),
     'Deploy defined VMs': ('AutoDeploy', 'playbooks/vm-deploy.yml', ['deploy_vm_name']),
     'Configure RHEL OS': ('AutoDeploy', 'playbooks/vm-setup-rhel.yml', ['vm_names']),
 }
@@ -105,6 +105,9 @@ class SharedVmJobTests(unittest.TestCase):
                 extra_vars=yaml.safe_dump({'cac_repository': 'example/base-private', 'cac_repository_ref': 'main'})
                 if number == 1 else '{}'))
             surveys[str(number)] = {'spec': [dict(variable=field, default='') for field in inputs]}
+        for question in surveys['1']['spec']:
+            if question['variable'] == 'define_vm_range':
+                question['choices'] = 'base - 192.0.2.10-192.0.2.19\naiops - 192.0.2.60-192.0.2.69'
         self.values = dict(
             fixture_log=str(self.log), fixture_templates=templates, fixture_surveys=surveys,
             aiops_infra_rhel_vms=self.guests, aiops_tra_vm_name=self.guests[0]['name'],
@@ -156,6 +159,8 @@ class SharedVmJobTests(unittest.TestCase):
         self.assertEqual(define['define_vm_name'], self.guests[1]['name'])
         self.assertEqual(define['define_vm_mac'], self.guests[1]['mac'])
         self.assertEqual(define['define_vm_address'], self.guests[1]['ip'])
+        self.assertEqual(define['define_vm_range'], 'aiops - 192.0.2.60-192.0.2.69')
+        self.assertEqual(str(define['define_vm_memory_gib']), '4')
         self.assertEqual(events[2]['extra_vars'], {'deploy_vm_name': self.guests[1]['name']})
         self.assertEqual(events[3]['extra_vars'], {'vm_names': self.guests[1]['name']})
         self.assertTrue(all(x['wait'] and x['validate_certs'] for x in events))

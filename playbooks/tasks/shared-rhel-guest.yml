@@ -43,11 +43,12 @@
       define_vm_name: "{{ aiops_shared_vm.name }}"
       define_vm_hypervisor: "{{ aiops_owner_name }}"
       define_vm_os: "{{ 'rhel-9.4' if aiops_shared_expected.image.endswith('rhel-9.4-x86_64-kvm.qcow2') else 'rhel-9.9' }}"
-      define_vm_range: aiops
+      define_vm_range: "{{ aiops_base_range_choice }}"
       define_vm_address: "{{ aiops_shared_vm.ip }}"
       define_vm_mac: "{{ aiops_shared_vm.mac }}"
       define_vm_vcpus: "{{ aiops_shared_vm.vcpus }}"
-      define_vm_memory_mib: "{{ aiops_shared_vm.memory_mib }}"
+      # Base offers whole GiB choices; saved AIOps sizes are multiples of 1024 MiB.
+      define_vm_memory_gib: "{{ (aiops_shared_vm.memory_mib | int) // 1024 }}"
       define_vm_disk_gib: "{{ aiops_shared_vm.disk_size[:-1] | int }}"
     wait: true
     interval: 5
