@@ -20,7 +20,7 @@ proxy_cache_path /var/cache/nginx/{{ website_zone }} levels=1:2 keys_zone={{ web
 # Preserve ordinary HTTP links and ACME HTTP-01 renewal for this hostname.
 server {
     listen 80;
-    server_name {{ website_hostname }};
+    server_name {{ website_hostname }}{{ (' ' ~ website_alias) if website_alias | default('') else '' }};
 
     location /.well-known/acme-challenge/ {
         root /var/lib/letsencrypt;
@@ -33,7 +33,7 @@ server {
 
 server {
     listen {{ https_port }} ssl;
-    server_name {{ website_hostname }};
+    server_name {{ website_hostname }}{{ (' ' ~ website_alias) if website_alias | default('') else '' }};
 
     ssl_certificate /etc/letsencrypt/live/{{ website_hostname }}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/{{ website_hostname }}/privkey.pem;

@@ -1,5 +1,25 @@
 # Design decisions history
 
+## Stable website alias through the shared DNS job — 2026-12-21 CET
+
+- **Decision (user, 2026-12-20 and 2026-12-21):** `redhat.<zone>` is a CNAME to
+  the website of the AAP being deployed; implement it in the shared Base DNS job
+  and move an existing alias. Explicitly approved on 2026-12-21.
+- **Change (2.13.0):** the website's Base **Publish DNS A record** launch passes
+  `dns_alias_name` from private `aiops_infra_website.alias`; the appliance names
+  do not. The website vhost lists the alias as a second `server_name`; the website
+  certificate keeps its name and is expanded with the alias (`--expand
+  --keep-until-expiring`, so a repeat run requests nothing). Website jobs read the
+  alias from the host variable `website_alias`; without it the vhost is unchanged.
+- **Agent choice:** expand the existing certificate instead of a separate alias
+  certificate, so the vhost keeps one certificate path.
+- **Verification (2026-12-21 09:15 CET):** syntax check with stub collections on core 2.14; the
+  playbook's DNS launch, certbot argument and vhost expressions evaluated with
+  and without alias, all passed; `test_autodeploy_inventory`,
+  `test_shared_vm_jobs` and `test_website_disable_cleanup` passed. Core 2.20
+  suites and a live run are still needed.
+- **Commit:** see the update below.
+
 ## SSH host certificates recorded as future work — 2026-12-21 CET
 
 - **Decision (user, 2026-12-21 09:09 CET):** host-key verification moves to a future SSH

@@ -169,6 +169,8 @@
     - name: Name the website and select the guest frontends that Base publishes
       ansible.builtin.set_fact:
         aiops_website_hostname: "{{ aiops_infra_website.record }}.{{ aiops_dns_zone }}"
+        # Optional stable alias: Base moves its CNAME to this deployment.
+        aiops_website_alias: "{{ (aiops_infra_website.alias ~ '.' ~ aiops_dns_zone) if aiops_infra_website.alias | default('') else '' }}"
         aiops_guest_proxies: >-
           {{ aiops_infra_proxies | selectattr('vm', 'in', aiops_infra_rhel_vms | map(attribute='name') | list) | list }}
         aiops_edge_proxies: []
@@ -406,12 +408,18 @@
         organization: Default
         name: Publish DNS A record
         limit: "{{ aiops_owner_name }}"
-        extra_vars:
-          dns_record_name: "{{ item }}"
+        extra_vars: >-
+          {{ {'dns_record_name': item.record}
+             | combine({'dns_alias_name': item.alias} if item.alias else {}) }}
         wait: true
         interval: 5
         timeout: 1800
-      loop: "{{ [aiops_infra_website.record] + aiops_edge_proxies | map(attribute='record') | list }}"
+      # Only the website has the stable alias.
+      loop: >-
+        {{ [{'record': aiops_infra_website.record, 'alias': aiops_infra_website.alias | default('')}]
+           + aiops_edge_proxies | map('combine', {'alias': ''}) | list }}
+      loop_control:
+        label: "{{ item.record }}"
       register: aiops_dns_jobs
       failed_when: aiops_dns_jobs is failed or aiops_dns_jobs.status | default('') != 'successful'
 
@@ -427,6 +435,7 @@
     https_port: "{{ infra.aiops_https_port }}"
     htpasswd_file: "{{ infra.aiops_infra_htpasswd_file }}"
     website_hostname: "{{ infra.aiops_website_hostname }}"
+    website_alias: "{{ infra.aiops_website_alias }}"
     website_root: "{{ infra.aiops_infra_website.root }}"
     website_zone: "{{ website_hostname | replace('.', '_') }}"
     website_panic_rate: "{{ infra.aiops_infra_website.panic_rate }}"
@@ -453,7 +462,20 @@
     # Without --email/--agree-tos it uses the account AutoDeploy registered
     # and fails if there is none, instead of accepting terms on its own.
     # Justification: ../README.md#architecture.
-    - name: Obtain the Let's Encrypt certificates
+    # The website certificate keeps its name and gains the stable alias.
+    # --expand adds a new name; --keep-until-expiring leaves a matching
+    # certificate alone, so a repeat run requests nothing.
+    - name: Obtain the website certificate with its stable alias
+      ansible.builtin.command:
+        argv: >-
+          {{ ['certbot', 'certonly', '--webroot', '--webroot-path', '/var/lib/letsencrypt',
+              '--cert-name', website_hostname, '--domain', website_hostname]
+             + (['--domain', website_alias] if website_alias else [])
+             + ['--expand', '--keep-until-expiring', '--non-interactive'] }}
+      register: aiops_website_certificate
+      changed_when: "'Successfully received certificate' in aiops_website_certificate.stdout"
+
+    - name: Obtain the appliance frontend certificates
       ansible.builtin.command:
         argv:
           - certbot
@@ -465,7 +487,7 @@
           - "{{ item }}"
           - --non-interactive
         creates: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
-      loop: "{{ [website_hostname] + infra.aiops_edge_proxies | map(attribute='fqdn') | list }}"
+      loop: "{{ infra.aiops_edge_proxies | map(attribute='fqdn') | list }}"
 
     - name: Write the vhost of the appliance frontend
       ansible.builtin.template:

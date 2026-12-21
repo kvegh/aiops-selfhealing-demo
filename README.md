@@ -20,11 +20,19 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.12.0
+## Current state — 2.13.0
 
-Source **2.12.0** pairs with private AIOps **0.20.0**, private Setup **0.8.0**
-and current AutoDeploy Base (AutoDeploy inventory, saved-MAC **Define new VM**,
-**Publish DNS A record**, **Publish HTTPS reverse proxy**).
+Source **2.13.0** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
+and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
+inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
+stable alias, **Publish HTTPS reverse proxy**).
+
+- **Stable website alias:** `redhat.<zone>` is a CNAME to the website of the
+  AAP deployed last (`redhat.vXY.<zone>`). The website DNS launch passes
+  `dns_alias_name` from the private `aiops_infra_website.alias`; Base moves an
+  existing alias to this deployment. The website vhost and its certificate
+  (same certificate name, expanded) cover the alias. The previously deployed
+  website keeps only its versioned name.
 
 - The infrastructure entry `playbooks/aap-infra.yml` runs directly as the
   target-local prerequisite job on Base's **AutoDeploy** inventory. The old

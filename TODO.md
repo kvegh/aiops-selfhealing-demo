@@ -35,12 +35,10 @@ not implement it or authorize a deployment, retirement or credential change.
   the intended protection with the current demo scope before implementation;
   do not restore the retired toggle code or claim this is deployed. Preserve
   the upstream web-ports-only ban policy; nginx jails must not block SSH.
-- **Stable website alias `redhat.<zone>` (approved 2026-12-20, not implemented):**
-  a DNS CNAME to `redhat.vXY.<zone>`, covered by the website vhost and
-  certificate; it replaces the legacy production website. Base **Publish DNS
-  A record** writes only A records and refuses a CNAME on its name, so the
-  alias needs its own AIOps task or a Base extension; agree this first. The
-  alias's fate at AIOps retirement is still open with the user.
+- **Stable website alias — retirement (open):** 2.13.0 implements the alias
+  through Base **Publish DNS A record** (it follows the latest deployment).
+  What happens to the alias when its current AIOps target is retired is still
+  open with the user. Live verification of the alias is pending.
 - **SSH host-key verification (future; user decision 2026-12-21 09:09 CET):** the
   hypervisor connections still disable host-key checks. The planned fix is
   an SSH certificate authority, tracked in the AutoDeploy repository's
