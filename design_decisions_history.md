@@ -18,7 +18,7 @@
   and without alias, all passed; `test_autodeploy_inventory`,
   `test_shared_vm_jobs` and `test_website_disable_cleanup` passed. Core 2.20
   suites and a live run are still needed.
-- **Commit:** see the update below.
+- **Commit:** implementation `79af72d`.
 
 ## SSH host certificates recorded as future work — 2026-12-21 CET
 
