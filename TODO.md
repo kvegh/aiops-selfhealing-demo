@@ -48,11 +48,11 @@ not implement it or authorize a deployment, retirement or credential change.
   stage 52 stop early when the guest is outside the limit; correct the stage 52
   "No launch limit" header.
 - **Stable website alias — first deployment (open):** 2.13.0 implements the
-  alias through Base **Publish DNS A record**. The legacy production website
-  still holds `redhat.<zone>` as an A record (checked 2026-12-21), and Base
-  stops on an A record at the alias name. Removing that A record, the legacy
-  vhost and the pinned legacy templates (approved 2026-12-20) is not
-  implemented or run yet. Live verification of the alias is pending.
+  alias through Base **Publish DNS A record**. The old production website is
+  gone (hypervisor rebuild 2026-12-20; private templates removed in 0.21.1),
+  but its A record `redhat.<zone>` still exists (checked 2026-12-21). Base
+  stops on an A record at the alias name, so delete that record before the
+  first alias publication. Live verification of the alias is pending.
 - **SSH host-key verification (future; user decision 2026-12-21 09:09 CET):** the
   hypervisor connections still disable host-key checks. The planned fix is
   an SSH certificate authority, tracked in the AutoDeploy repository's
