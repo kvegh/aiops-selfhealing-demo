@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Expect Base's guest FQDN in the saved-guest comparison — 2026-12-21 CET
+
+- **Finding:** rerun Job 128 (v49) → prerequisite Job 23 (v53) now passed
+  Define new VM (AutoDeploy CaC commit `ff07a0b` "Define VM testserver1") but
+  stopped at "Refuse a stale or redirected imported guest": Base writes `fqdn`
+  into the guest record; AIOps compared without it. Confirmed from the committed
+  Git record; Job 23 log not readable from here.
+- **Change (2.14.2, patch):** add `fqdn: <name>.<owner internal domain>` to the
+  expected record, matching Base `vm-definition.yml`. The existing `testserver1`
+  record is reused. Tests updated (9/9 on core 2.14). Live rerun pending.
+
 ## Send Define new VM choice answers as text — 2026-12-21 CET
 
 - **Finding:** rerun Job 125 (v49) failed again in prerequisite Job 17 (v53),

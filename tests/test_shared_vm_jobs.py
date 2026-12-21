@@ -44,6 +44,8 @@ class LookupModule(LookupBase):
             vm = variables['aiops_shared_vm']
             saved = {k:v for k,v in vm.items() if k not in ['name', 'inventory_alias']}
             saved.setdefault('image', '/opt/images/rhel-9.9-x86_64-kvm.qcow2')
+            # Base Define adds the guest FQDN from the owner's internal domain.
+            saved['fqdn'] = vm['name'] + '.' + variables['aiops_net']['domain']
             if variables.get('fixture_wrong_import'):
                 saved['mac'] = '52:54:00:00:00:ff'
             return [dict(id=40, enabled=True, variables=json.dumps(dict(vm_hypervisor='fixture-owner', vm=saved)))]
@@ -113,7 +115,7 @@ class SharedVmJobTests(unittest.TestCase):
             aiops_infra_rhel_vms=self.guests, aiops_tra_vm_name=self.guests[0]['name'],
             aiops_owner_name='fixture-owner', aiops_infra_network='internal', aiops_infra_vm_dir='/opt/vms',
             cac_repository='example/base-private', cac_repository_ref='main',
-            aiops_user='fixture-user',
+            aiops_user='fixture-user', aiops_net={'domain': 'fixture.internal'},
             # The first play derives this login from the job's AAP credential.
             aiops_base_login=dict(host='https://aap.example.invalid', aap_token='synthetic-token', verify_ssl=True))
         self.env = {**os.environ, 'ANSIBLE_COLLECTIONS_PATH': str(self.work / 'collections'),
@@ -182,6 +184,7 @@ class SharedVmJobTests(unittest.TestCase):
     def test_matching_existing_guest_is_reused_and_import_is_refreshed(self):
         guest = {k:v for k,v in self.guests[1].items() if k != 'name'}
         guest['image'] = '/opt/images/rhel-9.9-x86_64-kvm.qcow2'
+        guest['fqdn'] = self.guests[1]['name'] + '.fixture.internal'
         result, events = self.run_shared(existing=guest)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([x['name'] for x in events], ['inventory-update', 'Deploy defined VMs', 'Configure RHEL OS'])

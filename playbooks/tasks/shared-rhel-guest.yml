@@ -16,11 +16,13 @@
       - /opt/images/rhel-9.9-x86_64-kvm.qcow2
       - /opt/images/rhel-9.4-x86_64-kvm.qcow2
 
+# Base Define stores fqdn = <name>.<internal domain> in the guest record.
 - name: Select the exact shared guest representation
   ansible.builtin.set_fact:
     aiops_shared_expected: >-
       {{ aiops_shared_vm | dict2items | rejectattr('key', 'in', ['name', 'inventory_alias']) | items2dict
-         | combine({'image': aiops_shared_vm.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2')}) }}
+         | combine({'image': aiops_shared_vm.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2'),
+                    'fqdn': aiops_shared_vm.name ~ '.' ~ aiops_net.domain}) }}
 
 - name: Refuse an incompatible existing Git guest before any shared launch
   ansible.builtin.assert:
