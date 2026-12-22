@@ -1,5 +1,16 @@
 # Design decisions history
 
+## Stable website alias verified live — 2026-12-22 19:36 CET
+
+- **Live check (read-only, public DNS and HTTPS):** the old A record is gone.
+  `redhat.<zone>` is a CNAME to `redhat.v56.<zone>` (TTL 600, Google and
+  Cloudflare resolvers). Both names return HTTP 200 for `/` and
+  `/content.html` with a valid certificate whose names are the alias and the
+  versioned name. `/armed` returns 404: the site was in the disabled state.
+- **Not verified:** who deleted the A record and which job published the
+  CNAME (not visible from here); a panic-button round through the alias.
+- Documentation only.
+
 ## Register the MCP servers at Claude user level — 2026-12-22 CET
 
 - **Finding:** CCNG starts each agent in its own folder under `projects/` (for

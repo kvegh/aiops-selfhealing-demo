@@ -47,12 +47,10 @@ not implement it or authorize a deployment, retirement or credential change.
   `<hypervisor>:<new AAP VM>` limit for **Deploy AAP VM through Base** and make
   stage 52 stop early when the guest is outside the limit; correct the stage 52
   "No launch limit" header.
-- **Stable website alias — first deployment (open):** 2.13.0 implements the
-  alias through Base **Publish DNS A record**. The old production website is
-  gone (hypervisor rebuild 2026-12-20; private templates removed in 0.21.1),
-  but its A record `redhat.<zone>` still exists (checked 2026-12-21). Base
-  stops on an A record at the alias name, so delete that record before the
-  first alias publication. Live verification of the alias is pending.
+- **Stable website alias — button round (open):** the alias is live on v56
+  (checked 2026-12-22 19:36 CET: CNAME, certificate and pages for both names).
+  A panic-button round through the alias is not yet tested; the site was
+  disabled at the check.
 - **SSH host-key verification (future; user decision 2026-12-21 09:09 CET):** the
   hypervisor connections still disable host-key checks. The planned fix is
   an SSH certificate authority, tracked in the AutoDeploy repository's

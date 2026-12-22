@@ -31,7 +31,8 @@ stable alias, **Publish HTTPS reverse proxy**).
   defined UseCases to AAP**. On aap27-v56 the rerun (2.14.3) created testserver1 and
   the Zabbix appliance and completed appliance guest setup. It then stopped at
   **Publish DNS A record** for the `redhat.<zone>` alias: the legacy A record at that
-  name still exists (removal approved 2026-12-20, not implemented). The AAP content
+  name still existed (it is gone; the alias is live on v56, checked 2026-12-22
+  19:36 CET). The AAP content
   stage has not run. Next steps: private repository README, "Live state and next steps".
 - **MCP servers at user level (2.17.0):** every CCNG agent on the TRA sees
   `aap-mcp`, `linux-mcp` and `zabbix`, in any folder.
