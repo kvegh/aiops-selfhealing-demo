@@ -1,5 +1,44 @@
 # Design decisions history
 
+## Consolidate the TRA deployment in AutoDeploy Base — 2026-12-22 CET
+
+Approved design (user decisions 2026-12-22, exact times unavailable). Not
+implemented yet; the agent recorded it before implementation.
+
+- Problem: the development TRA (AutoDeploy) and the AIOps TRA (AIOps) install
+  Claude, Codex and the MCP servers on separate paths. tra-dev runs the Setup
+  repository as a nested `ansible-playbook`; AIOps keeps its own MCP jobs and a
+  pinned copy of a Setup task file. Both already use the same Base VM jobs.
+- Jobs: Base keeps "Deploy RHEL VM" and "Configure RHEL OS". A new shared TRA
+  deployment job in AutoDeploy Base ("it is a basic service") starts, in order:
+  the selected agent jobs, then "Deploy Command Center NG", then the Base jobs
+  "Publish DNS A record" and "Publish HTTPS reverse proxy".
+- Agent jobs: two new job templates in AutoDeploy Base, one for Claude and one
+  for Codex (names not chosen yet). Each installs its agent and registers the
+  AAP MCP for it. Each TRA selects which agents it gets. This replaces the
+  same-day idea of one `Setup_AI_Agents` job.
+- The agent code moves out of Setup-Agentic-Dev-Environment ("they should not
+  have been in Setup in the first place").
+- "Deploy Command Center NG" stays software only, so that other users can
+  deploy CCNG without our environment. Public DNS and HTTPS are a step of the
+  TRA deployment. Names: `ccng-aiops.vXY.<zone>` and `ccng-dev.vXY.<zone>`
+  (replaces `ccng.vXY`; the old record must be retired).
+- The AIOps use-case deployment keeps Zabbix, testserver1 and the websites,
+  and then adds the Linux and Zabbix MCPs (proposal: start the MCP containers
+  once, register them for each installed agent). Order: TRA deployment, then use
+  case, then its MCPs. The use case does not create the TRA.
+- Codex logins: one per TRA, because a token refresh on one machine can
+  invalidate a shared copy. The AIOps login lives Vault-encrypted in AIOps CaC,
+  the development login in AutoDeploy CaC. A deployment restores a login only
+  when the TRA has none. An expired login needs a manual login and a new
+  vault value.
+- Rejected alternatives: TRA job in Setup-Agentic-Dev-Environment; DNS/HTTPS
+  inside the CCNG installer (an earlier answer the same day, superseded);
+  one shared Codex login; both logins in CCNG CaC.
+- Still open: agent job names; whether Codex on the AIOps TRA needs the MCP
+  servers before the Codex job exists (prepared, uncommitted AIOps change);
+  the retire path of the new jobs.
+
 ## Stable website alias verified live — 2026-12-22 19:36 CET
 
 - **Live check (read-only, public DNS and HTTPS):** the old A record is gone.
