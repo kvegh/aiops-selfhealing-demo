@@ -1,4 +1,6 @@
 ---
+# AIOps workspace of the agent account. CLAUDE.md sets the rules that
+# analyse-fix and every CCNG session of this account follow.
 - name: Create the workspace and configuration directories
   ansible.builtin.file:
     path: "{{ item }}"
@@ -12,7 +14,6 @@
     - "{{ claude_workspace }}"
     - "{{ claude_config_dir }}"
     - "{{ claude_home }}/.config"
-    - "{{ claude_home }}/.config/gcloud"
 
 - name: Install the guardrails
   ansible.builtin.copy:
@@ -30,12 +31,3 @@
     state: link
   become: true
   become_user: "{{ claude_agent_user }}"
-
-- name: Install the Google credentials for Vertex AI
-  ansible.builtin.copy:
-    content: "{{ claude_vertex_adc }}"
-    dest: "{{ claude_home }}/.config/gcloud/application_default_credentials.json"
-    mode: '0600'
-  become: true
-  become_user: "{{ claude_agent_user }}"
-  no_log: "{{ autodeploy_no_log | default(false) }}"

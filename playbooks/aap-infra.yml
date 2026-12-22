@@ -3,8 +3,7 @@
 #
 # Entry of the target-local job "Deploy External Prerequirements:
 # aiops_selfhealing" (private usecase-infra CaC). "Deploy defined UseCases to
-# AAP" starts it after importing usecase-infra, and "AIOps - Deploy TRA"
-# starts it with the tag aiops_tra_prepare. The job runs on Base's AutoDeploy
+# AAP" starts it after importing usecase-infra. The job runs on Base's AutoDeploy
 # inventory, so the owner hypervisor and the shared network, DNS and account
 # settings come from that inventory. Credentials: AutoDeploy - CaC repository
 # (read token), the CaC Vault (vault ID cac), AutoDeploy - AAP API (Base job
@@ -13,25 +12,21 @@
 #
 # The first play downloads only what the inventory cannot supply: the shared
 # encrypted values (credentials/all_creds.yml of the AutoDeploy repository)
-# and the AIOps private settings (aap-infra/, env_variables.yml and the
-# TRA account file). The job container is temporary, so the downloaded files
-# end with the job. Then, per tag path:
+# and the AIOps private settings (aap-infra/ and env_variables.yml). The job
+# container is temporary, so the downloaded files end with the job. Then, per tag path:
 #
 #   all (full deployment):
-#     1. Base jobs define, deploy and configure the saved RHEL guests except TRA;
+#     1. Base jobs define, deploy and configure the saved RHEL guests;
 #     2. hypervisor: Zabbix VM (vendor appliance, deploy-zabbix-appliance.yml);
 #     3. Base "Publish DNS A record" for the website and the Zabbix frontend;
 #     4. hypervisor: website files (switched off), certificates, the Zabbix
-#        vhost and the Basic-auth files;
+#        vhost and the Basic-auth file;
 #     5. localhost: the website answers 200, the Zabbix frontend 401.
-#   aiops_tra_prepare (from AIOps - Deploy TRA):
-#     Base jobs for the TRA guest, CA/hosts preparation and shared Claude
-#     setup on TRA, then Base "Publish DNS A record" and "Publish HTTPS
-#     reverse proxy" for the CCNG frontend on TRA.
-#   aiops_frontend_auth (bounded update): only the Basic-auth files.
+#   aiops_frontend_auth (bounded update): only the Basic-auth file.
 #
-# Base publishes only proxies to guests in its inventory. The Zabbix appliance
-# is not a Base guest, so its vhost stays here.
+# The TRA and its CCNG frontend belong to the TRA and CCNG use cases
+# ("AIOps - Deploy TRA" runs them). The Zabbix appliance is not a Base guest,
+# so its vhost stays here.
 #
 # Rerunnable: saved guest identities are reused, existing certificates are
 # kept and website pages are never overwritten (the website jobs own them).
@@ -55,7 +50,7 @@
           - not ansible_check_mode
           - ansible_limit | default('') == ''
           - ansible_skip_tags | length == 0
-          - ansible_run_tags | list in [['all'], ['aiops_tra_prepare'], ['aiops_frontend_auth']]
+          - ansible_run_tags | list in [['all'], ['aiops_frontend_auth']]
           - cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
           - aiops_cac_repository is match('^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+\Z')
           - cac_repository_ref is match('^[a-zA-Z0-9_.-]+\Z')
@@ -101,7 +96,7 @@
         timeout: 60
 
     # One namespace, so no shared value mixes with this use case's variables.
-    - name: Load the shared values (SSH key, Setup reader, AIOps reader)
+    - name: Load the shared values (AIOps reader token)
       ansible.builtin.include_vars:
         file: "{{ aiops_scratch.path }}/all_creds.yml"
         name: autodeploy_vault
@@ -146,12 +141,6 @@
       ansible.builtin.include_vars:
         file: "{{ aiops_secrets_dir }}/env_variables.yml"
 
-    # Later add_host tasks create connection aliases, not saved VM entries.
-    # Snapshot names before those tasks so aliases cannot suppress Define.
-    - name: Remember the saved inventory before adding connection aliases
-      ansible.builtin.set_fact:
-        aiops_saved_inventory_hosts: "{{ groups.get('all', []) | list }}"
-
     - name: Pick the shared values of the owner hypervisor
       ansible.builtin.set_fact:
         aiops_net: "{{ shared.net_internal }}"
@@ -160,19 +149,14 @@
         aiops_ssh_port: "{{ shared.host_ssh_internal_port }}"
         aiops_user: "{{ shared.host_automation_user }}"
         aiops_user_keys: "{{ shared.host_authorized_keys[shared.host_automation_user] }}"
-        aiops_ca_cert: "{{ shared.autodeploy_ca_cert }}"
       vars:
         shared: "{{ hostvars[aiops_owner_name] }}"
 
-    # Base publishes proxies only to guests in its inventory (the RHEL guests).
-    # The Zabbix appliance is not a Base guest, so its vhost stays in AIOps.
-    - name: Name the website and select the guest frontends that Base publishes
+    - name: Name the website
       ansible.builtin.set_fact:
         aiops_website_hostname: "{{ aiops_infra_website.record }}.{{ aiops_dns_zone }}"
         # Optional stable alias: Base moves its CNAME to this deployment.
         aiops_website_alias: "{{ (aiops_infra_website.alias ~ '.' ~ aiops_dns_zone) if aiops_infra_website.alias | default('') else '' }}"
-        aiops_guest_proxies: >-
-          {{ aiops_infra_proxies | selectattr('vm', 'in', aiops_infra_rhel_vms | map(attribute='name') | list) | list }}
         aiops_edge_proxies: []
 
     - name: Add the public name and upstream of each appliance frontend
@@ -185,13 +169,12 @@
       loop_control:
         label: "{{ item.record }}"
 
-    - name: Require one publisher per frontend and HTTP guest services
+    - name: Require that each frontend targets the Zabbix appliance
       ansible.builtin.assert:
         that:
-          - aiops_edge_proxies | length + aiops_guest_proxies | length == aiops_infra_proxies | length
-          - aiops_guest_proxies | rejectattr('scheme', 'equalto', 'http') | list | length == 0
+          - aiops_edge_proxies | length == aiops_infra_proxies | length
         quiet: true
-        fail_msg: Each frontend must target the Zabbix appliance or an HTTP service on a saved RHEL guest.
+        fail_msg: Each AIOps frontend must target the Zabbix appliance; the CCNG use case publishes CCNG.
 
     # The job runs on an AAP VM of the same internal network, so the
     # hypervisor and the VMs are reached directly. The key comes from the
@@ -204,175 +187,36 @@
         ansible_user: "{{ aiops_user }}"
         ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
 
-    # The optional alias is a group, so setup and application plays reach the
-    # same VM. Guests created by this job are not yet in its inventory copy.
-    - name: Add the RHEL VMs
-      ansible.builtin.add_host:
-        name: "{{ item.name }}"
-        groups: "{{ item.inventory_alias | default(omit) }}"
-        ansible_host: "{{ item.ip }}"
-        ansible_user: "{{ aiops_user }}"
-        ansible_ssh_common_args: -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
-      loop: "{{ aiops_infra_rhel_vms }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    - name: Prepare the shared TRA source only for the selected runtime guest
-      when: ansible_run_tags | list == ['aiops_tra_prepare']
-      block:
-        - name: Require one saved TRA and the existing Setup reader
-          ansible.builtin.assert:
-            that:
-              - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
-              - groups.get('tra', []) == [aiops_tra_vm_name]
-              - aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list | length == 1
-              - autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment | length > 0
-            quiet: true
-            fail_msg: Require the saved TRA as the only target and the existing private Setup reader.
-
-        - name: Download and verify only the pinned shared TRA tasks
-          ansible.builtin.get_url:
-            url: "https://api.github.com/repos/kvegh/Setup-Agentic-Dev-Environment/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}"
-            dest: "{{ aiops_secrets_dir }}/tra-common.yml"
-            checksum: "sha256:114353ca9a67ed05dc2c32b5c36474164baacfaffc786a10a68921448d8d1b13"
-            headers:
-              Authorization: "Bearer {{ autodeploy_vault.vaulted_github_token_setup_agentic_dev_environment }}"
-              Accept: application/vnd.github.raw+json
-              X-GitHub-Api-Version: "2022-11-28"
-            unredirected_headers: [Authorization]
-            use_netrc: false
-            validate_certs: true
-            mode: "0600"
-            timeout: 60
-          vars:
-            aiops_setup_commit: "d4c64cee1f437ef9969c842b3aa53704d1382af7"
-
 - name: Deploy the selected RHEL guests through shared Base jobs
   hosts: localhost
   connection: local
   gather_facts: false
   no_log: "{{ autodeploy_no_log | default(false) }}"
   tags: [always]
-  vars:
-    # Runtime Deploy TRA alone requests the narrow preparation path. Ordinary
-    # infrastructure excludes TRA; frontend authentication never provisions.
-    aiops_shared_vms: >-
-      {{ (aiops_infra_rhel_vms | selectattr('name', 'equalto', aiops_tra_vm_name) | list)
-         if 'aiops_tra_prepare' in ansible_run_tags else
-         (aiops_infra_rhel_vms | rejectattr('name', 'equalto', aiops_tra_vm_name) | list) }}
   tasks:
-    - name: Provision only the guests selected by this deployment path
-      when: ansible_run_tags | list in [['all'], ['aiops_tra_prepare']]
+    # Frontend authentication updates never provision.
+    - name: Provision the saved guests on the full deployment path
+      when: ansible_run_tags | list == ['all']
       block:
         - name: Check the shared Base jobs before any guest registration
           ansible.builtin.import_tasks: tasks/shared-base-jobs.yml
 
         - name: Use the same shared jobs for each exact saved guest
           ansible.builtin.include_tasks: tasks/shared-rhel-guest.yml
-          loop: "{{ aiops_shared_vms }}"
+          loop: "{{ aiops_infra_rhel_vms }}"
           loop_control:
             loop_var: aiops_shared_vm
             label: "{{ aiops_shared_vm.name }}"
 
 # The vendor appliance keeps its existing owning delivery and bootstrap.
-# Runtime TRA preparation does not select these untagged plays.
 - name: Create the Zabbix appliance VM
   ansible.builtin.import_playbook: deploy-zabbix-appliance.yml
 
-# The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
-# publishes 443), with a certificate of the AutoDeploy CA for the AAP's public
-# name. So the TRA trusts that CA and resolves the public name to the AAP VM's
-# internal address (DNS name of its reservation, <VM name>.<domain>).
-- name: Let the TRA reach the target AAP's MCP server
-  hosts: tra
-  gather_facts: false
-  no_log: "{{ autodeploy_no_log | default(false) }}"
-  # The full infra run precedes the TRA job; the guest may not exist yet.
-  # The standalone TRA job explicitly selects this preparation.
-  tags: [never, aiops_tra_prepare]
-  become: true
-  vars:
-    infra: "{{ hostvars['localhost'] }}"
-    aap_fqdn: "{{ usecase_target_aap | replace('-', '.', 1) }}.{{ infra.aiops_dns_zone }}"
-    agentic_user: "{{ aiops_tra_inputs.claude_agent_user }}"
-    agentic_home: "/home/{{ agentic_user }}"
-    agentic_claude_release: "{{ aiops_tra_inputs.claude_release }}"
-  handlers:
-    # The installed OS trust extractor applies the selected CA anchor.
-    # Justification: ../README.md#architecture.
-    - name: Rebuild the CA trust
-      ansible.builtin.command: update-ca-trust extract
-      changed_when: true
-  tasks:
-    - name: Load the same AIOps account and Claude release as the MCP jobs
-      ansible.builtin.include_vars:
-        file: "{{ infra.aiops_secrets_dir }}/inventory/group_vars/claude_tra.yml"
-        name: aiops_tra_inputs
-
-    - name: Check the connected guest before changing its configuration
-      ansible.builtin.setup:
-        gather_subset: ["!all", "!min", platform, distribution]
-
-    - name: Require the selected RHEL TRA and a pinned Claude release
-      ansible.builtin.assert:
-        that:
-          - ansible_play_hosts_all == [infra.aiops_tra_vm_name]
-          - ansible_facts.hostname == infra.aiops_tra_vm_name
-          - ansible_facts.distribution == 'RedHat'
-          - ansible_facts.distribution_major_version == '9'
-          - ansible_facts.architecture == 'x86_64'
-          - agentic_user is match('^[a-z_][a-z0-9_-]*\Z')
-          - agentic_user not in ['root', 'nobody']
-          - agentic_claude_release.url is match('^https://')
-          - agentic_claude_release.sha256 is match('^[0-9a-f]{64}\Z')
-        quiet: true
-        fail_msg: Require the selected TRA on RHEL 9 x86_64, a normal account and a pinned HTTPS release.
-
-    - name: Read the existing TRA account if present
-      ansible.builtin.getent:
-        database: passwd
-        key: "{{ agentic_user }}"
-        fail_key: false
-
-    - name: Keep the existing TRA account and home
-      ansible.builtin.assert:
-        that: >-
-          ansible_facts.getent_passwd.get(agentic_user) is none or
-          (ansible_facts.getent_passwd[agentic_user][1] | int > 0 and
-           ansible_facts.getent_passwd[agentic_user][4] == agentic_home)
-        quiet: true
-        fail_msg: An existing TRA account must have a positive UID and the selected home.
-
-    # Path also in templates/claude-user-settings.json.j2 (NODE_EXTRA_CA_CERTS).
-    - name: Trust the AutoDeploy CA
-      ansible.builtin.copy:
-        content: "{{ infra.aiops_ca_cert }}"
-        dest: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
-        mode: "0644"
-      notify: Rebuild the CA trust
-
-    - name: Resolve the AAP VM's internal address
-      ansible.builtin.getent:
-        database: hosts
-        key: "{{ usecase_target_aap }}.{{ infra.aiops_net.domain }}"
-
-    - name: Resolve the AAP's public name to the AAP VM
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        regexp: '\s{{ aap_fqdn | regex_escape }}$'
-        line: "{{ ansible_facts.getent_hosts | list | first }} {{ aap_fqdn }}"
-
-    - name: Apply the verified shared TRA tasks on the selected guest
-      ansible.builtin.include_tasks:
-        file: "{{ infra.aiops_secrets_dir }}/tra-common.yml"
-        apply:
-          tags: [aiops_tra_prepare]
-
-# Base "Publish HTTPS reverse proxy" requires /etc/nginx/<guest>.htpasswd.
-# All frontends use the same AIOps login list; the Zabbix vhost reads
-# aiops_infra_htpasswd_file. Every tag path writes them, so the bounded
-# aiops_frontend_auth update and the TRA path both find current files.
-- name: Write the Basic-auth files of the frontends
+# The website and Zabbix frontends use the same AIOps login list; the Zabbix
+# vhost reads aiops_infra_htpasswd_file. Every tag path writes it, so the
+# bounded aiops_frontend_auth update needs nothing else. The CCNG use case
+# writes the Basic-auth file of the CCNG frontend.
+- name: Write the Basic-auth file of the frontends
   hosts: hypervisor
   gather_facts: false
   become: true
@@ -380,17 +224,13 @@
   vars:
     infra: "{{ hostvars['localhost'] }}"
   tasks:
-    - name: Write one Basic-auth file per frontend owner
+    - name: Write the shared Basic-auth file
       ansible.builtin.copy:
         content: "{{ infra.vaulted_aiops_frontend_htpasswd }}\n"
-        dest: "{{ item }}"
+        dest: "{{ infra.aiops_infra_htpasswd_file }}"
         owner: root
         group: nginx
         mode: "0640"
-      loop: >-
-        {{ [infra.aiops_infra_htpasswd_file]
-           + infra.aiops_guest_proxies | map(attribute='vm') | unique
-             | map('regex_replace', '^(.*)$', '/etc/nginx/\1.htpasswd') | list }}
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
 # Base DNS waits for the public answer, so certbot can follow.
@@ -526,86 +366,3 @@
         status_code: "{{ 200 if item == aiops_website_hostname else 401 }}"
         timeout: 30
       loop: "{{ [aiops_website_hostname] + aiops_edge_proxies | map(attribute='fqdn') | list }}"
-
-# Migration from releases before 2.12.0: AIOps wrote these vhosts itself at
-# the path Base now owns. Base refuses a file without its own marker, so
-# remove only the old AIOps-managed file. Delete this play once no hypervisor
-# has such a file. nginx keeps the loaded configuration until Base reloads.
-- name: Hand the guest frontends over to Base
-  hosts: hypervisor
-  gather_facts: false
-  become: true
-  tags: [never, aiops_tra_prepare]
-  vars:
-    infra: "{{ hostvars['localhost'] }}"
-  tasks:
-    - name: Read each existing guest vhost
-      ansible.builtin.slurp:
-        src: "/etc/nginx/conf.d/{{ item.record }}.{{ infra.aiops_dns_zone }}.conf"
-      loop: "{{ infra.aiops_guest_proxies }}"
-      loop_control:
-        label: "{{ item.record }}"
-      register: aiops_old_vhosts
-      # A missing file is the normal case after the handover.
-      failed_when: false
-
-    - name: Remove only vhosts that the earlier AIOps releases wrote
-      ansible.builtin.file:
-        path: "/etc/nginx/conf.d/{{ item.item.record }}.{{ infra.aiops_dns_zone }}.conf"
-        state: absent
-      loop: "{{ aiops_old_vhosts.results }}"
-      loop_control:
-        label: "{{ item.item.record }}"
-      when:
-        - item.content is defined
-        - (item.content | b64decode).splitlines()[:1] == ['# Managed by aiops-selfhealing-demo (playbooks/aap-infra.yml)']
-
-- name: Publish the guest frontends through Base
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  no_log: "{{ autodeploy_no_log | default(false) }}"
-  tags: [never, aiops_tra_prepare]
-  module_defaults:
-    ansible.controller.job_launch:
-      aap_hostname: "{{ aiops_base_login.host }}"
-      aap_token: "{{ aiops_base_login.aap_token }}"
-      aap_validate_certs: true
-      organization: Default
-      limit: "{{ aiops_owner_name }}"
-      wait: true
-      interval: 5
-      timeout: 1800
-  tasks:
-    - name: Publish the name of each guest frontend
-      ansible.controller.job_launch:
-        name: Publish DNS A record
-        extra_vars:
-          dns_record_name: "{{ item.record }}"
-      loop: "{{ aiops_guest_proxies }}"
-      loop_control:
-        label: "{{ item.record }}"
-      register: aiops_guest_dns_jobs
-      failed_when: aiops_guest_dns_jobs is failed or aiops_guest_dns_jobs.status | default('') != 'successful'
-
-    - name: Publish each guest frontend behind TLS and Basic auth
-      ansible.controller.job_launch:
-        name: Publish HTTPS reverse proxy
-        extra_vars:
-          dns_record_name: "{{ item.record }}"
-          proxy_guest: "{{ item.vm }}"
-          proxy_port: "{{ item.port | int }}"
-      loop: "{{ aiops_guest_proxies }}"
-      loop_control:
-        label: "{{ item.record }}"
-      register: aiops_guest_proxy_jobs
-      failed_when: aiops_guest_proxy_jobs is failed or aiops_guest_proxy_jobs.status | default('') != 'successful'
-
-    - name: Check each guest frontend asks for Basic auth (401)
-      ansible.builtin.uri:
-        url: "https://{{ item.record }}.{{ aiops_dns_zone }}/"
-        status_code: 401
-        timeout: 30
-      loop: "{{ aiops_guest_proxies }}"
-      loop_control:
-        label: "{{ item.record }}"

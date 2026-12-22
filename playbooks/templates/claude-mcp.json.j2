@@ -1,11 +1,5 @@
 {# Replace the selected definition as a unit. Retain all other servers and root keys. #}
-{% if claude_mcp_service == 'aap-mcp' %}
-{% set server = {
-  'type': 'http',
-  'url': claude_aap_mcp,
-  'headers': {'Authorization': 'Bearer ' ~ claude_token}
-} %}
-{% elif claude_mcp_service == 'linux-mcp' %}
+{% if claude_mcp_service == 'linux-mcp' %}
 {# keep-id maps the agent to each image's user, allowing read-only mounts of owner-private files. #}
 {% set server = {
   'type': 'stdio',

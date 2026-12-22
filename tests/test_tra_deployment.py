@@ -6,7 +6,6 @@ Reason/dependencies: README.md#tests. No managed host,
 credential source, network service or provider is contacted.
 """
 
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,17 +14,14 @@ import tempfile
 import unittest
 
 import yaml
-from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar, trust_as_template
 
 
 ROOT = Path(__file__).resolve().parents[1]
 JOBS = [
-    "Deploy External Prerequirements: aiops_selfhealing",
-    "AIOps - Deploy Claude and MCP",
+    "Deploy TRA",
+    "Deploy and publish Command Center NG",
     "AIOps - Configure Linux MCP",
     "AIOps - Configure Zabbix MCP",
-    "Deploy Command Center NG",
 ]
 
 # This test-only substitute lets the native executor exercise the actual play.
@@ -79,21 +75,12 @@ class TraDeploymentTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
         collection = self.work / "collections/ansible_collections/ansible/controller"
-        for folder in ("plugins/action", "plugins/modules", "plugins/lookup", "meta"):
+        for folder in ("plugins/action", "plugins/modules", "meta"):
             (collection / folder).mkdir(parents=True)
         for name in ("job_launch", "job_wait"):
             (collection / "plugins/action" / (name + ".py")).write_text(ACTION)
             (collection / "plugins/modules" / (name + ".py")).write_text(
                 "# Test-only module marker; execution uses the action substitute.\n")
-        (collection / "plugins/lookup/controller_api.py").write_text("""
-from ansible.plugins.lookup import LookupBase
-class LookupModule(LookupBase):
-    def run(self, terms, variables=None, **kwargs):
-        if terms[0] == 'job_templates':
-            return [dict(id=10, extra_vars={'usecase_target_aap': variables.get('fixture_target', variables['usecase_target_aap'])},
-                         ask_tags_on_launch=True, survey_enabled=True, job_tags='', skip_tags='')]
-        return [dict(spec=[dict(variable='deployment_version')])]
-""")
         (collection / "galaxy.yml").write_text(
             "namespace: ansible\nname: controller\nversion: 0.0.0\n")
         self.inventory = self.work / "inventory"
@@ -117,18 +104,12 @@ class LookupModule(LookupBase):
             "CONTROLLER_OAUTH_TOKEN": "synthetic-fixture-token",
         }
 
-    def run_play(self, values=None, env=None, play=None, tags=None):
+    def run_play(self, values=None, env=None):
         self.log.unlink(missing_ok=True)
         variables = self.work / "vars.json"
         variables.write_text(json.dumps({**self.values, **(values or {})}))
-        path = ROOT / "playbooks/deploy-tra.yml"
-        if play is not None:
-            path = self.work / "play.yml"
-            path.write_text(yaml.safe_dump(play, sort_keys=False))
-        command = ["ansible-playbook", "-i", str(self.inventory), str(path),
-                   "-e", "@" + str(variables)]
-        if tags:
-            command.extend(["--tags", tags])
+        command = ["ansible-playbook", "-i", str(self.inventory),
+                   str(ROOT / "playbooks/deploy-tra.yml"), "-e", "@" + str(variables)]
         result = subprocess.run(
             command,
             env={**self.env, **(env or {})}, capture_output=True, text=True,
@@ -136,34 +117,31 @@ class LookupModule(LookupBase):
         events = json.loads(self.log.read_text()) if self.log.exists() else []
         return result, events
 
-    def test_exact_target_order_and_one_ccng_job(self):
+    def test_exact_order_and_child_inputs(self):
         result, events = self.run_play()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([(event["event"], event["template"]) for event in events],
                          [(action, name) for name in JOBS for action in ("launch", "wait")])
-        launches = [event for event in events if event["event"] == "launch"]
-        self.assertEqual(launches[0]["arguments"]["extra_vars"], {"deployment_version": "v91"})
-        self.assertEqual(launches[0]["arguments"]["tags"], "aiops_tra_prepare")
-        for launch in launches[1:-1]:
-            self.assertNotIn("extra_vars", launch["arguments"])
-            self.assertNotIn("credentials", launch["arguments"])
-        ccng = launches[-1]["arguments"]
-        self.assertEqual(ccng["inventory"], "AIOps Inventory")
-        self.assertEqual(ccng["limit"], "tra")
-        self.assertEqual(ccng["credentials"],
-                         ["AIOps Guest SSH", "Command Center NG Codex login"])
-        self.assertEqual(sum(event["template"] == JOBS[-1] for event in launches), 1)
+        launches = [event["arguments"] for event in events if event["event"] == "launch"]
+        self.assertEqual(launches[0]["extra_vars"], {"tra_flavour": "aiops"})
+        self.assertEqual(launches[1]["extra_vars"], {"tra_vm_name": "tra-aiops-v91"})
+        for launch in launches:
+            self.assertEqual(launch["organization"], "Default")
+            self.assertNotIn("credentials", launch)
+            self.assertNotIn("limit", launch)
+        for launch in launches[2:]:
+            self.assertNotIn("extra_vars", launch)
         for event in events:
             self.assertTrue(event["arguments"]["validate_certs"] if event["event"] == "launch"
                             else event["validate_certs"])
 
-    def test_only_selected_integrations_run_after_core_and_before_ccng(self):
+    def test_only_selected_integrations_run_after_tra_and_ccng(self):
         for linux, zabbix, selected in ((False, False, []), (True, False, [JOBS[2]]),
                                          (False, True, [JOBS[3]])):
             with self.subTest(linux=linux, zabbix=zabbix):
                 result, events = self.run_play({"tra_linux_mcp": linux, "tra_zabbix_mcp": zabbix})
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                expected = JOBS[:2] + selected + JOBS[-1:]
+                expected = JOBS[:2] + selected
                 self.assertEqual([(event["event"], event["template"]) for event in events],
                                  [(action, name) for name in expected for action in ("launch", "wait")])
 
@@ -202,112 +180,18 @@ class LookupModule(LookupBase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(events, [])
 
-    def test_wrong_prerequisite_target_stops_before_runtime_launch(self):
-        result, events = self.run_play({"fixture_target": "another-aap-v901"})
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(events, [])
+    def test_other_gateway_stops_before_launch(self):
         result, events = self.run_play(env={"AAP_HOSTNAME": "https://aap99.v92.example.invalid",
                                             "AAP_TOKEN": "fixture"})
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(events, [])
 
-    def test_pinned_setup_download_checks_bytes_only_for_runtime(self):
-        plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
-        source = next(task for task in plays[0]["tasks"]
-                      if task["name"] == "Prepare the shared TRA source only for the selected runtime guest")
-        fetch = source["block"][-1]
-        args = fetch["ansible.builtin.get_url"]
-        self.assertRegex(fetch["vars"]["aiops_setup_commit"], "^[0-9a-f]{40}$")
-        self.assertRegex(args["checksum"], "^sha256:[0-9a-f]{64}$")
-        self.assertIn("/contents/playbooks/tasks/tra-common.yml?ref={{ aiops_setup_commit }}", args["url"])
-        self.assertEqual(args["headers"]["Accept"], "application/vnd.github.raw+json")
-        self.assertEqual(args["unredirected_headers"], ["Authorization"])
-        self.assertFalse(args["use_netrc"])
-        self.assertTrue(args["validate_certs"])
-        self.assertEqual(args["mode"], "0600")
-
-        # Substitute a local source and digest to exercise real get_url without GitHub.
-        fixture = self.work / "source.yml"
-        fixture.write_text("---\n[]\n")
-        args["url"] = fixture.as_uri()
-        args["checksum"] = "sha256:" + hashlib.sha256(fixture.read_bytes()).hexdigest()
-        values = {"aiops_secrets_dir": str(self.work),
-                  "autodeploy_vault": {"vaulted_github_token_setup_agentic_dev_environment": "fixture"},
-                  "aiops_infra_rhel_vms": [{"name": self.values["aiops_tra_vm_name"]}]}
-        self.inventory.write_text("localhost ansible_connection=local\n[tra]\ntra-aiops-v91\n")
-        play = [{**plays[0], "tasks": [source]}]
-        output = self.work / "tra-common.yml"
-        result, _ = self.run_play(values, play=play)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertFalse(output.exists())
-        result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output.read_bytes(), fixture.read_bytes())
-        output.unlink()
-        fixture.write_text("unexpected content")
-        result, _ = self.run_play(values, play=play, tags="aiops_tra_prepare")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(output.exists())
-
-    def test_tagged_guest_requires_the_correct_host_and_home_before_shared_setup(self):
-        plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
-        prepare = next(play for play in plays if play["name"] == "Let the TRA reach the target AAP's MCP server")
-        tasks = prepare["tasks"]
-        # Keep the actual input, guards and include. Replace all remote facts
-        # with fixture data and the shared tasks with an unprivileged marker.
-        prepare["tasks"] = [task for task in tasks if task["name"] in {
-            "Load the same AIOps account and Claude release as the MCP jobs",
-            "Require the selected RHEL TRA and a pinned Claude release",
-            "Keep the existing TRA account and home",
-            "Apply the verified shared TRA tasks on the selected guest"}]
-        self.assertTrue(prepare["become"])
-        prepare["become"] = False
-        self.inventory.write_text("[tra]\ntra-aiops-v91 ansible_connection=local\n")
-        source = self.work / "inventory-source"
-        inputs = source / "inventory/group_vars"
-        inputs.mkdir(parents=True)
-        (inputs / "claude_tra.yml").write_text(yaml.safe_dump({
-            "claude_agent_user": "fixture",
-            "claude_release": {"url": "https://example.invalid/claude", "sha256": "a" * 64}}))
-        marker = self.work / "applied"
-        (source / "tra-common.yml").write_text(yaml.safe_dump([{
-            "name": "Record synthetic common task execution",
-            "ansible.builtin.copy": {"content": "{{ agentic_user }} {{ agentic_home }}",
-                                     "dest": str(marker), "mode": "0600"}}]))
-        for hostname, home, allowed in (("other", "/home/fixture", False),
-                                        ("tra-aiops-v91", "/other", False),
-                                        ("tra-aiops-v91", "/home/fixture", True)):
-            with self.subTest(host=hostname, home=home):
-                facts = {"hostname": hostname, "distribution": "RedHat", "distribution_major_version": "9",
-                         "architecture": "x86_64", "getent_passwd": {"fixture": ["x", "1000", "1000", "", home]}}
-                result, _ = self.run_play({"aiops_secrets_dir": str(source), "ansible_facts": facts},
-                                          play=[prepare], tags="aiops_tra_prepare")
-                self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
-                self.assertEqual(marker.exists(), allowed)
-        self.assertEqual(marker.read_text(), "fixture /home/fixture")
-
-    def test_full_infra_leaves_tra_for_the_control_job_and_skips_early_connection(self):
-        plays = yaml.safe_load((ROOT / "playbooks/aap-infra.yml").read_text())
-        create = next(play for play in plays if play["name"] == "Deploy the selected RHEL guests through shared Base jobs")
-        expression = create["vars"]["aiops_shared_vms"]
-        values = {"aiops_tra_vm_name": "demo-tra-v901", "ansible_run_tags": ["all"],
-                  "aiops_infra_rhel_vms": [
-                      {"name": "demo-tra-v901"}, {"name": "demo-test-v901"}]}
-        rendered = Templar(loader=DataLoader(), variables=values).template(trust_as_template(expression))
-        self.assertEqual(rendered, [{"name": "demo-test-v901"}])
-        values["ansible_run_tags"] = ["aiops_tra_prepare"]
-        rendered = Templar(loader=DataLoader(), variables=values).template(trust_as_template(expression))
-        self.assertEqual(rendered, [{"name": "demo-tra-v901"}])
-        prepare = next(play for play in plays if play["name"] == "Let the TRA reach the target AAP's MCP server")
-        # A harmless failing assertion proves native default tag selection skips
-        # this guest play before the standalone provisioning job can run.
-        guard = {key: prepare[key] for key in ("name", "tags")}
-        guard.update(hosts="localhost", connection="local", gather_facts=False,
-                     tasks=[{"name": "Reject an early TRA connection",
-                             "ansible.builtin.assert": {"that": False}}])
-        result, events = self.run_play(play=[guard])
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(events, [])
+    def test_infrastructure_no_longer_prepares_the_tra(self):
+        text = (ROOT / "playbooks/aap-infra.yml").read_text()
+        self.assertNotIn("aiops_tra_prepare", text)
+        self.assertNotIn("tra-common.yml", text)
+        plays = yaml.safe_load(text)
+        self.assertFalse([play for play in plays if play.get("hosts") == "tra"])
 
 
 if __name__ == "__main__":

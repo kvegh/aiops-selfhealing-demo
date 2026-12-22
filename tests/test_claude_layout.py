@@ -42,7 +42,7 @@ class ClaudeLayoutTests(unittest.TestCase):
         cls.setup = yaml.safe_load((ROOT / "playbooks/claude-mcp.yml").read_text())[0]
         cls.runtime = yaml.safe_load((ROOT / "playbooks/claude-analyse-fix.yml").read_text())[0]
 
-        cls.provider = yaml.safe_load((ROOT / "playbooks/tasks/claude-provider.yml").read_text())
+        cls.guardrails = yaml.safe_load((ROOT / "playbooks/tasks/claude-guardrails.yml").read_text())
 
     def render(self, value, **extra):
         variables = {
@@ -60,10 +60,10 @@ class ClaudeLayoutTests(unittest.TestCase):
         return templar.template(trusted(value))
 
     def setup_task(self, name):
-        return next(task for task in self.setup["tasks"] + self.provider if task["name"] == name)
+        return next(task for task in self.setup["tasks"] + self.guardrails if task["name"] == name)
 
     def test_settings_and_both_native_launches_share_one_profile(self):
-        settings = self.setup_task("Install the user settings (provider, model, permissions)")
+        settings = self.setup_task("Install the AIOps permission profile in the user settings")
         preflight = self.setup_task("Check the selected MCP server")
         runtime = next(task for task in self.runtime["tasks"] if task["name"] == "Run Claude")
         settings_path = Path(self.render(settings["ansible.builtin.template"]["dest"]))
@@ -104,7 +104,6 @@ class ClaudeLayoutTests(unittest.TestCase):
         self.assertEqual(Path(self.render(runtime["ansible.builtin.command"]["chdir"])), project)
         self.assertEqual(runtime["become_user"], preflight["become_user"])
         self.assertEqual(self.setup_task("Write the MCP server definitions")["no_log"], NO_LOG_SWITCH)
-        self.assertEqual(self.setup_task("Install the Google credentials for Vertex AI")["no_log"], NO_LOG_SWITCH)
 
     def test_ccng_sessions_see_the_guardrails_and_user_level_servers(self):
         projects = Path("/home/demo-agent/ccng-wd/projects")
@@ -116,17 +115,26 @@ class ClaudeLayoutTests(unittest.TestCase):
         self.assertIn("--scope user", register["ansible.builtin.shell"]["cmd"])
         self.assertEqual(register["no_log"], NO_LOG_SWITCH)
 
+    def test_codex_receives_the_same_server_in_codex_home(self):
+        task = self.setup_task("Register the selected MCP server for Codex")
+        module = task["ansible.builtin.blockinfile"]
+        self.assertEqual(self.render(module["path"]), "/home/demo-agent/ccng-wd/codex/config.toml")
+        self.assertEqual(module["mode"], "0600")
+        self.assertEqual(task["no_log"], NO_LOG_SWITCH)
+        server = {"type": "stdio", "command": "podman", "args": ["run", "--rm", "-i"]}
+        block = self.render(module["block"], claude_mcp_service="zabbix", codex_server=server)
+        self.assertEqual(block.splitlines()[:3], ["[mcp_servers.zabbix]", 'command = "podman"',
+                                                  'args = ["run", "--rm", "-i"]'])
+
     def render_service(self, name, existing, profile):
         inputs = {
             "claude_mcp_service": name,
             "claude_existing": existing,
             "claude_servers": existing.get("mcpServers", {}),
             "claude_settings": profile,
+            "claude_aap_mcp_server": "aap-mcp",
         }
-        if name == "aap-mcp":
-            inputs.update(claude_token="synthetic", claude_aap_mcp="https://aap27.v01.example.invalid:8448/mcp",
-                          claude_vertex_project_id="sample", claude_vertex_region="sample", claude_model="sample")
-        elif name == "linux-mcp":
+        if name == "linux-mcp":
             inputs.update(linux_mcp_remote_user="sample", linux_mcp_image="registry.invalid/image@sha256:" + "a" * 64)
         elif name == "zabbix":
             inputs.update(zabbix_mcp_source={"version": "b" * 40})
@@ -137,28 +145,30 @@ class ClaudeLayoutTests(unittest.TestCase):
             output.append(json.loads(rendered) if isinstance(rendered, str) else rendered)
         return output
 
-    def test_core_and_independent_mcp_updates_are_repeatable(self):
+    def test_independent_mcp_updates_keep_the_provider_and_are_repeatable(self):
+        # The TRA use case writes the provider settings; AIOps must keep them.
+        provider = {"env": {"CLAUDE_CODE_USE_VERTEX": "1"}, "model": "sample"}
         for first, second in (("linux-mcp", "zabbix"), ("zabbix", "linux-mcp")):
             with self.subTest(first=first):
-                config, profile = self.render_service("aap-mcp", {"mcpServers": {"other": {"url": "untouched"}}}, {})
-                self.assertEqual(set(config["mcpServers"]), {"other", "aap-mcp"})
-                self.assertEqual(profile["enabledMcpjsonServers"], ["aap-mcp"])
-                self.assertFalse(profile["enableAllProjectMcpServers"])
-                self.assertNotIn("mcp__linux-mcp", profile["permissions"]["allow"])
-                self.assertNotIn("mcp__zabbix", profile["permissions"]["allow"])
-                core = config["mcpServers"]["aap-mcp"]
-                self.assertEqual(core["url"], "https://aap27.v01.example.invalid:8448/mcp")
-                for name in (first, second, "aap-mcp"):
+                config, profile = {"mcpServers": {"other": {"url": "untouched"}}}, dict(provider)
+                for name in (first, second):
                     previous = copy.deepcopy(config["mcpServers"])
                     config, profile = self.render_service(name, config, profile)
                     for key in previous:
                         self.assertEqual(config["mcpServers"][key], previous[key])
                     self.assertEqual([config, profile], self.render_service(name, config, profile))
-                self.assertEqual(set(profile["enabledMcpjsonServers"]), {"aap-mcp", first, second})
-                self.assertIn("mcp__linux-mcp", profile["permissions"]["allow"])
-                self.assertIn("mcp__zabbix", profile["permissions"]["allow"])
+                self.assertEqual(set(config["mcpServers"]), {"other", first, second})
+                self.assertEqual(profile["env"], provider["env"])
+                self.assertEqual(profile["model"], provider["model"])
+                self.assertEqual(set(profile["enabledMcpjsonServers"]), {first, second})
+                self.assertFalse(profile["enableAllProjectMcpServers"])
+                allow = profile["permissions"]["allow"]
+                self.assertIn("mcp__linux-mcp", allow)
+                self.assertIn("mcp__zabbix", allow)
+                self.assertIn("mcp__aap-mcp__job_templates_launch_create", allow)
                 self.assertEqual(profile["permissions"]["defaultMode"], "dontAsk")
-                self.assertIn("Bash", profile["permissions"]["deny"])
+                self.assertEqual(profile["permissions"]["deny"],
+                                 ["Bash", "Edit", "Write", "NotebookEdit", "WebFetch", "WebSearch"])
 
     def test_native_handshake_rejects_process_and_connection_failures(self):
         task = self.setup_task("Check the selected MCP server")
@@ -170,25 +180,22 @@ class ClaudeLayoutTests(unittest.TestCase):
             result = {"rc": rc, "stdout_lines": [line]}
             self.assertEqual(self.render("{{ " + task["failed_when"] + " }}", claude_mcp_result=result), failure)
 
-    def test_template_identity_and_gateway_mismatches_stop_before_configuration(self):
-        checks = self.setup["tasks"][:2]
-        variables = dict(claude_mcp_service="aap-mcp", claude_templates=self.setup["vars"]["claude_templates"],
-                         awx_job_template_name="AIOps - Deploy Claude and MCP", ansible_check_mode=False,
+    def test_template_identity_and_host_mismatches_stop_before_configuration(self):
+        checks = self.setup["tasks"][:1]
+        variables = dict(claude_mcp_service="zabbix", claude_templates=self.setup["vars"]["claude_templates"],
+                         awx_job_template_name="AIOps - Configure Zabbix MCP", ansible_check_mode=False,
                          ansible_play_hosts_all=["tra"], groups={"claude_tra": ["tra"]},
                          usecase_target_aap="aap27-v01", aiops_tra_vm_name="tra-aiops-v01",
                          ansible_facts={"hostname": "tra-aiops-v01"}, ansible_host="tra-aiops-v01.example.invalid",
-                         claude_expected_gateway="https://aap27.v01.example.invalid",
-                         claude_gateway="https://aap27.v01.example.invalid", claude_token="synthetic",
-                         claude_vertex_adc="sample", claude_vertex_project_id="sample", claude_vertex_region="sample",
                          claude_workspace="{{ claude_workspace_root }}/projects/aiops-selfhealing")
         def permitted(**changes):
             return all(self.render("{{ " + condition + " }}", **(variables | changes))
                        for task in checks for condition in task["ansible.builtin.assert"]["that"])
         self.assertTrue(permitted())
-        self.assertFalse(permitted(claude_gateway="https://aap27.v02.example.invalid"))
-        self.assertFalse(permitted(claude_mcp_service="zabbix"))
+        self.assertFalse(permitted(claude_mcp_service="aap-mcp"))
+        self.assertFalse(permitted(claude_mcp_service="linux-mcp"))
         self.assertFalse(permitted(ansible_facts={"hostname": "other"}))
-        self.assertFalse(permitted(claude_token=""))
+        self.assertFalse(permitted(aiops_tra_vm_name="tra-aiops-v02"))
 
     def test_zabbix_uses_only_httpapi_on_the_appliance(self):
         tasks = yaml.safe_load((ROOT / "playbooks/tasks/claude-zabbix-mcp.yml").read_text())
@@ -202,7 +209,7 @@ class ClaudeLayoutTests(unittest.TestCase):
 
     def test_unapproved_project_entry_cannot_grant_itself_access(self):
         existing = {"mcpServers": {"linux-mcp": {"command": "unapproved"}}}
-        config, profile = self.render_service("aap-mcp", existing, {})
+        config, profile = self.render_service("zabbix", existing, {})
         self.assertIn("linux-mcp", config["mcpServers"])
         self.assertNotIn("linux-mcp", profile["enabledMcpjsonServers"])
         self.assertNotIn("mcp__linux-mcp", profile["permissions"]["allow"])

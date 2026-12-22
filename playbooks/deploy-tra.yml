@@ -1,8 +1,10 @@
 ---
-# AIOps owns this orchestration and its saved guest configuration.
-# The target-local prerequisite resolves the saved TRA from AIOps CaC; no
-# SSH key or decrypted configuration crosses a persisted job-launch boundary.
-- name: Deploy the AIOps TRA and its existing configuration
+# AIOps owns this orchestration only. The TRA use case creates and prepares
+# the VM and both agents; the CCNG use case installs and publishes CCNG.
+# Required deployment order of the use cases: Base -> tra -> command_center_ng
+# -> aiops_selfhealing (README.md#deployment-order). Each child job runs to
+# completion before the next one starts; the first failure stops the chain.
+- name: Deploy the AIOps TRA, its CCNG and the selected MCP servers
   hosts: localhost
   connection: local
   gather_facts: false
@@ -20,6 +22,8 @@
       controller_oauthtoken: "{{ tra_api_token }}"
       validate_certs: true
   tasks:
+    # The TRA use case names the VM tra-<flavour>-vXY after the Gateway that
+    # runs it. Check here that this AAP and the saved AIOps binding agree.
     - name: Require the selected AIOps target and its existing AAP credential
       ansible.builtin.assert:
         that:
@@ -33,130 +37,33 @@
         quiet: true
         fail_msg: Supply the exact TRA, target AAP, both MCP booleans and the AIOps AAP API credential.
 
-    - name: Read the target-local prerequisite before starting runtime work
-      ansible.builtin.set_fact:
-        tra_prerequisite: >-
-          {{ query('ansible.controller.controller_api', 'job_templates',
-                   query_params={'organization__name': 'Default', 'name': 'Deploy External Prerequirements: aiops_selfhealing'},
-                   expect_one=true, host=tra_gateway, aap_token=tra_api_token, verify_ssl=true) | first }}
+    - name: Create and prepare the AIOps TRA through the TRA use case
+      ansible.builtin.include_tasks: tasks/tra-child-job.yml
+      vars:
+        tra_child_template: Deploy TRA
+        tra_child_extra_vars:
+          tra_flavour: aiops
+        tra_child_timeout: 7200
 
-    - name: Require this target and admission of the narrow runtime preparation
-      ansible.builtin.assert:
-        that:
-          - (tra_prerequisite.extra_vars | from_yaml).usecase_target_aap == usecase_target_aap
-          - tra_prerequisite.ask_tags_on_launch is true and tra_prerequisite.survey_enabled is true
-          - tra_prerequisite.job_tags == '' and tra_prerequisite.skip_tags == ''
-          - >-
-            'deployment_version' in (query('ansible.controller.controller_api',
-            'job_templates/' ~ tra_prerequisite.id ~ '/survey_spec',
-            host=tra_gateway, aap_token=tra_api_token, verify_ssl=true)
-            | first).spec | map(attribute='variable') | list
-        quiet: true
-        fail_msg: Require the matching target-local prerequisite with tag and version inputs before starting TRA.
+    - name: Install and publish CCNG on the AIOps TRA through the CCNG use case
+      ansible.builtin.include_tasks: tasks/tra-child-job.yml
+      vars:
+        tra_child_template: Deploy and publish Command Center NG
+        tra_child_extra_vars:
+          tra_vm_name: "{{ aiops_tra_vm_name }}"
+        tra_child_timeout: 3600
 
-    # The owning prerequisite reloads current protected inputs and uses only
-    # the saved TRA on this narrow path. Full usecase deployment excludes TRA.
-    - name: Launch runtime TRA provisioning, CA preparation and shared Claude setup
-      ansible.controller.job_launch:
-        job_template: 'Deploy External Prerequirements: aiops_selfhealing'
-        organization: Default
-        tags: aiops_tra_prepare
-        extra_vars:
-          deployment_version: "{{ usecase_target_aap.split('-') | last }}"
-      register: tra_prepare_job
-
-    - name: Report the preparation job for follow-up if execution is interrupted
-      ansible.builtin.debug:
-        msg: "Job {{ tra_prepare_job.id }} — Deploy External Prerequirements: aiops_selfhealing"
-      no_log: false
-
-    - name: Require successful TRA provisioning, CA preparation and shared Claude setup
-      ansible.controller.job_wait:
-        job_id: "{{ tra_prepare_job.id }}"
-        timeout: 7200
-      register: tra_prepare_result
-      failed_when: tra_prepare_result is failed or tra_prepare_result.status | default('') != 'successful'
-
-    - name: Launch the mandatory Claude and AAP MCP configuration
-      ansible.controller.job_launch:
-        job_template: AIOps - Deploy Claude and MCP
-        organization: Default
-      register: tra_tools_job
-
-    - name: Report the tool-configuration job for follow-up if execution is interrupted
-      ansible.builtin.debug:
-        msg: "Job {{ tra_tools_job.id }} — AIOps - Deploy Claude and MCP"
-      no_log: false
-
-    - name: Require successful Claude and MCP configuration
-      ansible.controller.job_wait:
-        job_id: "{{ tra_tools_job.id }}"
-        timeout: 1800
-      register: tra_tools_result
-      failed_when: tra_tools_result is failed or tra_tools_result.status | default('') != 'successful'
-
-    # Each child updates the same MCP file. Finish one before starting the next.
+    # Each MCP job updates the same agent files. Finish one before the next.
     - name: Configure Linux MCP when selected
+      ansible.builtin.include_tasks: tasks/tra-child-job.yml
+      vars:
+        tra_child_template: AIOps - Configure Linux MCP
+        tra_child_timeout: 1800
       when: tra_linux_mcp
-      block:
-        - name: Launch the Linux MCP configuration
-          ansible.controller.job_launch:
-            job_template: AIOps - Configure Linux MCP
-            organization: Default
-          register: tra_linux_job
-
-        - name: Report the Linux MCP job for follow-up
-          ansible.builtin.debug:
-            msg: "Job {{ tra_linux_job.id }} — AIOps - Configure Linux MCP"
-          no_log: false
-
-        - name: Require successful Linux MCP configuration
-          ansible.controller.job_wait:
-            job_id: "{{ tra_linux_job.id }}"
-            timeout: 1800
-          register: tra_linux_result
-          failed_when: tra_linux_result is failed or tra_linux_result.status | default('') != 'successful'
 
     - name: Configure Zabbix MCP when selected
+      ansible.builtin.include_tasks: tasks/tra-child-job.yml
+      vars:
+        tra_child_template: AIOps - Configure Zabbix MCP
+        tra_child_timeout: 1800
       when: tra_zabbix_mcp
-      block:
-        - name: Launch the Zabbix MCP configuration
-          ansible.controller.job_launch:
-            job_template: AIOps - Configure Zabbix MCP
-            organization: Default
-          register: tra_zabbix_job
-
-        - name: Report the Zabbix MCP job for follow-up
-          ansible.builtin.debug:
-            msg: "Job {{ tra_zabbix_job.id }} — AIOps - Configure Zabbix MCP"
-          no_log: false
-
-        - name: Require successful Zabbix MCP configuration
-          ansible.controller.job_wait:
-            job_id: "{{ tra_zabbix_job.id }}"
-            timeout: 1800
-          register: tra_zabbix_result
-          failed_when: tra_zabbix_result is failed or tra_zabbix_result.status | default('') != 'successful'
-
-    - name: Launch the existing CCNG installer once on the selected TRA
-      ansible.controller.job_launch:
-        job_template: Deploy Command Center NG
-        organization: Default
-        inventory: AIOps Inventory
-        limit: tra
-        credentials:
-          - AIOps Guest SSH
-          - Command Center NG Codex login
-      register: tra_ccng_job
-
-    - name: Report the CCNG job for follow-up if execution is interrupted
-      ansible.builtin.debug:
-        msg: "Job {{ tra_ccng_job.id }} — Deploy Command Center NG"
-      no_log: false
-
-    - name: Require successful CCNG installation
-      ansible.controller.job_wait:
-        job_id: "{{ tra_ccng_job.id }}"
-        timeout: 1800
-      register: tra_ccng_result
-      failed_when: tra_ccng_result is failed or tra_ccng_result.status | default('') != 'successful'

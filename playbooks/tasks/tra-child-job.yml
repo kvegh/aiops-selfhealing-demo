@@ -1,0 +1,22 @@
+---
+# One child job of playbooks/deploy-tra.yml: launch, name it for follow-up,
+# then wait and require success. Launching a job is not idempotent by
+# purpose; each child job is itself safe to run again.
+- name: Launch the child job
+  ansible.controller.job_launch:
+    job_template: "{{ tra_child_template }}"
+    organization: Default
+    extra_vars: "{{ tra_child_extra_vars | default(omit) }}"
+  register: tra_child_job
+
+- name: Report the child job for follow-up if execution is interrupted
+  ansible.builtin.debug:
+    msg: "Job {{ tra_child_job.id }} — {{ tra_child_template }}"
+  no_log: false
+
+- name: Require a successful child job
+  ansible.controller.job_wait:
+    job_id: "{{ tra_child_job.id }}"
+    timeout: "{{ tra_child_timeout }}"
+  register: tra_child_result
+  failed_when: tra_child_result is failed or tra_child_result.status | default('') != 'successful'

@@ -1,6 +1,8 @@
 ---
-# The prerequisite prepares the account, runtime, CLI and CA. Each fixed
-# template manages just one server in the account's existing CCNG project.
+# The TRA use case ("Deploy TRA") prepares the account, Claude with its
+# Vertex AI provider, Codex, the CA and the AAP MCP server. Each fixed AIOps
+# template adds just one server for both agents, plus the AIOps guardrails
+# and permission profile of the account.
 - name: Configure the selected Claude MCP service on the prepared TRA
   hosts: tra
   become: true
@@ -9,19 +11,10 @@
   vars:
     claude_home: "/home/{{ claude_agent_user }}"
     claude_ssh_dir: "{{ claude_home }}/.config/linux-mcp/ssh"
-    claude_gateway: >-
-      {{ lookup('ansible.builtin.env', 'AAP_HOSTNAME') or lookup('ansible.builtin.env', 'CONTROLLER_HOST')
-         or aap_hostname | default('') }}
-    claude_token: >-
-      {{ lookup('ansible.builtin.env', 'AAP_TOKEN') or lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN')
-         or aap_token | default('') }}
-    claude_aap_mcp: "{{ claude_expected_gateway }}:8448/mcp"
     claude_env:
       CLAUDE_CONFIG_DIR: "{{ claude_config_dir }}"
       XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[claude_agent_user][1] }}"
-      NODE_EXTRA_CA_CERTS: /etc/pki/ca-trust/source/anchors/autodeploy-ca.crt
     claude_templates:
-      aap-mcp: AIOps - Deploy Claude and MCP
       linux-mcp: AIOps - Configure Linux MCP
       zabbix: AIOps - Configure Zabbix MCP
     claude_existing: "{{ (claude_saved.content | b64decode | from_json) if claude_saved.content is defined else {} }}"
@@ -39,22 +32,11 @@
           - aiops_tra_vm_name == 'tra-aiops-' ~ usecase_target_aap.split('-')[1]
           - ansible_facts.hostname == aiops_tra_vm_name
           - ansible_host.startswith(aiops_tra_vm_name ~ '.')
-          - claude_expected_gateway is match('^https://[a-z0-9.-]+\Z')
-          - claude_expected_gateway.startswith('https://' ~ usecase_target_aap.replace('-', '.') ~ '.')
           - claude_agent_user is match('^[a-z_][a-z0-9_-]*\Z') and claude_agent_user not in ['root', 'nobody']
           - claude_workspace_root == claude_home ~ '/ccng-wd'
           - claude_config_dir == claude_workspace_root ~ '/claude'
           - claude_workspace == claude_workspace_root ~ '/projects/aiops-selfhealing'
         quiet: true
-
-    - name: Require the same AAP credential used by the deploying controller
-      ansible.builtin.assert:
-        that:
-          - claude_gateway | regex_replace('(:443)?/?$', '') == claude_expected_gateway
-          - claude_token is string and claude_token | trim | length > 0
-          - claude_vertex_adc | length > 0 and claude_vertex_project_id | length > 0 and claude_vertex_region | length > 0
-        quiet: true
-      when: claude_mcp_service == 'aap-mcp'
 
     - name: Read the prepared agent account
       ansible.builtin.getent:
@@ -80,11 +62,11 @@
       become_user: "{{ claude_agent_user }}"
       register: claude_files
 
-    - name: Require existing private files for optional services
+    - name: Require private files where they exist
       ansible.builtin.assert:
         that:
           - >-
-            (not item.stat.exists and claude_mcp_service == 'aap-mcp') or
+            not item.stat.exists or
             (item.stat.isreg and item.stat.pw_name == claude_agent_user and item.stat.mode == '0600')
         quiet: true
       loop: "{{ claude_files.results }}"
@@ -105,20 +87,14 @@
       register: claude_profile
       when: claude_files.results[1].stat.exists
 
-    - name: Require the selected core configuration before optional setup
+    - name: Require JSON objects in the existing files
       ansible.builtin.assert:
         that:
           - claude_servers is mapping and claude_settings is mapping
-          - >-
-            claude_mcp_service == 'aap-mcp' or
-            (claude_servers['aap-mcp'].url == claude_aap_mcp and
-             claude_settings.permissions.defaultMode == 'dontAsk' and
-             claude_settings.env.NODE_EXTRA_CA_CERTS == claude_env.NODE_EXTRA_CA_CERTS)
         quiet: true
 
-    - name: Configure the Claude provider and workspace
-      ansible.builtin.include_tasks: tasks/claude-provider.yml
-      when: claude_mcp_service == 'aap-mcp'
+    - name: Install the AIOps workspace and guardrails
+      ansible.builtin.include_tasks: tasks/claude-guardrails.yml
 
     - name: Configure only the Linux MCP container and its read-only target
       ansible.builtin.include_tasks: tasks/claude-linux-mcp.yml
@@ -172,6 +148,31 @@
       changed_when: true
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
+    # Codex agents in CCNG read MCP servers from CODEX_HOME/config.toml; give
+    # them the same server (user decision 2026-12-22). Codex accepts a fixed
+    # Authorization header in http_headers, so the CCNG service environment
+    # stays unchanged. JSON strings and arrays are valid TOML values.
+    - name: Register the selected MCP server for Codex
+      ansible.builtin.blockinfile:
+        path: "{{ claude_workspace_root }}/codex/config.toml"
+        create: true
+        mode: '0600'
+        marker: "# {mark} AIOps MCP server {{ claude_mcp_service }}"
+        block: |
+          [mcp_servers.{{ claude_mcp_service }}]
+          {% if codex_server.type | default('stdio') == 'http' %}
+          url = {{ codex_server.url | to_json }}
+          http_headers = { {% for key, value in codex_server.headers.items() %}{{ key | to_json }} = {{ value | to_json }}{{ ', ' if not loop.last else '' }}{% endfor %} }
+          {% else %}
+          command = {{ codex_server.command | to_json }}
+          args = {{ codex_server.args | to_json }}
+          {% endif %}
+      vars:
+        codex_server: "{{ (claude_scopes.results[0].content | b64decode | from_json).mcpServers[claude_mcp_service] }}"
+      become: true
+      become_user: "{{ claude_agent_user }}"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
     # The definitions hold the AAP token in plaintext inside the workspace
     # Git tree; keep them out of any commit.
     - name: Keep the MCP definitions out of the workspace Git tree
@@ -186,7 +187,9 @@
       become: true
       become_user: "{{ claude_agent_user }}"
 
-    - name: Install the user settings (provider, model, permissions)
+    # The TRA use case owns the provider settings (env, model); this keeps
+    # them and sets only the AIOps permission profile.
+    - name: Install the AIOps permission profile in the user settings
       ansible.builtin.template:
         src: templates/claude-user-settings.json.j2
         dest: "{{ claude_config_dir }}/settings.json"

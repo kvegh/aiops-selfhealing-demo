@@ -1,6 +1,6 @@
 ---
 # One exact saved AIOps guest. Base owns registration, provisioning and common
-# OS setup; AIOps retains its identity and the time when runtime TRA is created.
+# OS setup; AIOps retains its identity.
 - name: Validate the saved guest against the supported shared form
   ansible.builtin.assert:
     that:
@@ -9,7 +9,7 @@
       - aiops_shared_vm.disk_size is match('^[1-9][0-9]{1,4}G\Z')
       - aiops_shared_vm.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2') in aiops_shared_images
       - aiops_infra_network == 'internal' and aiops_infra_vm_dir == '/opt/vms'
-      - aiops_shared_vm.keys() | difference(['name', 'inventory_alias', 'mac', 'ip', 'vcpus', 'memory_mib', 'disk_size', 'image']) | length == 0
+      - aiops_shared_vm.keys() | difference(['name', 'mac', 'ip', 'vcpus', 'memory_mib', 'disk_size', 'image']) | length == 0
     quiet: true
   vars:
     aiops_shared_images:
@@ -20,19 +20,19 @@
 - name: Select the exact shared guest representation
   ansible.builtin.set_fact:
     aiops_shared_expected: >-
-      {{ aiops_shared_vm | dict2items | rejectattr('key', 'in', ['name', 'inventory_alias']) | items2dict
+      {{ aiops_shared_vm | dict2items | rejectattr('key', '==', 'name') | items2dict
          | combine({'image': aiops_shared_vm.image | default('/opt/images/rhel-9.9-x86_64-kvm.qcow2'),
                     'fqdn': aiops_shared_vm.name ~ '.' ~ aiops_net.domain}) }}
 
 - name: Refuse an incompatible existing Git guest before any shared launch
   ansible.builtin.assert:
     that:
-      - aiops_shared_vm.name in groups.get('rhel_vms', [])
+      - aiops_shared_vm.name in groups.get('all', [])
       - hostvars[aiops_shared_vm.name].vm_hypervisor == aiops_owner_name
       - hostvars[aiops_shared_vm.name].vm == aiops_shared_expected
     quiet: true
     fail_msg: An existing guest must match the saved AIOps identity, owner and resources exactly.
-  when: aiops_shared_vm.name in aiops_saved_inventory_hosts
+  when: aiops_shared_vm.name in groups.get('all', [])
 
 - name: Register only an absent saved guest through Base
   ansible.controller.job_launch:
@@ -58,7 +58,7 @@
     timeout: 7200
   register: aiops_shared_definition
   failed_when: aiops_shared_definition is failed or aiops_shared_definition.status | default('') != 'successful'
-  when: aiops_shared_vm.name not in aiops_saved_inventory_hosts
+  when: aiops_shared_vm.name not in groups.get('all', [])
 
 # Refresh on retries too: a prior job may have committed the exact definition
 # but failed before importing it. This updates only the selected source.

@@ -1,48 +1,24 @@
-{# Only the core owns the provider and guardrails. Optional jobs add their own permission and approval. #}
+{# AIOps permission profile of the agent account. The TRA use case owns the provider settings (env, model); keep them and all other root keys. #}
 {% set permissions = claude_settings.get('permissions', {}) %}
 {% set approved = claude_settings.get('enabledMcpjsonServers', []) %}
-{% if claude_mcp_service == 'aap-mcp' %}
-{# Carry forward existing optional approvals. A name in a project file cannot authorize itself. #}
-{% set optional = [] %}
+{# Carry forward approvals of the other AIOps server. A name in a project file cannot authorize itself. #}
+{% set servers = [claude_mcp_service] %}
 {% for name in ['linux-mcp', 'zabbix'] %}
-{% if name in claude_servers and ('mcp__' ~ name) in permissions.get('allow', [])
+{% if name != claude_mcp_service and name in claude_servers and ('mcp__' ~ name) in permissions.get('allow', [])
       and (name in approved or claude_settings.get('enableAllProjectMcpServers', false)) %}
-{% set _ = optional.append(name) %}
+{% set _ = servers.append(name) %}
 {% endif %}
 {% endfor %}
-{% set approved = approved + optional %}
-{% set permissions = permissions | combine({
-  'defaultMode': 'dontAsk',
-  'allow': [
-    'mcp__aap-mcp__job_templates_list',
-    'mcp__aap-mcp__job_templates_retrieve',
-    'mcp__aap-mcp__job_templates_launch_retrieve',
-    'mcp__aap-mcp__job_templates_launch_create',
-    'mcp__aap-mcp__jobs_list',
-    'mcp__aap-mcp__jobs_retrieve',
-    'mcp__aap-mcp__jobs_job_events_list',
-    'mcp__aap-mcp__jobs_stdout_retrieve',
-    'mcp__aap-mcp__hosts_list',
-    'mcp__aap-mcp__inventories_list'
-  ] + optional | map('regex_replace', '^', 'mcp__') | list,
-  'deny': ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']
-}) %}
-{% set profile = claude_settings | combine({
-  'env': {
-    'CLAUDE_CODE_USE_VERTEX': '1',
-    'ANTHROPIC_VERTEX_PROJECT_ID': claude_vertex_project_id,
-    'CLOUD_ML_REGION': claude_vertex_region,
-    'DISABLE_AUTOUPDATER': '1',
-    'NODE_EXTRA_CA_CERTS': claude_env.NODE_EXTRA_CA_CERTS
-  },
-  'model': claude_model,
+{% set aap_tools = ['job_templates_list', 'job_templates_retrieve', 'job_templates_launch_retrieve',
+                    'job_templates_launch_create', 'jobs_list', 'jobs_retrieve', 'jobs_job_events_list',
+                    'jobs_stdout_retrieve', 'hosts_list', 'inventories_list'] %}
+{{ claude_settings | combine({
+  'permissions': permissions | combine({
+    'defaultMode': 'dontAsk',
+    'allow': aap_tools | map('regex_replace', '^', 'mcp__' ~ claude_aap_mcp_server ~ '__') | list
+             + servers | sort | map('regex_replace', '^', 'mcp__') | list,
+    'deny': ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch']
+  }),
+  'enabledMcpjsonServers': (approved + servers | sort) | unique | list,
   'enableAllProjectMcpServers': false
-}) %}
-{% else %}
-{% set profile = claude_settings %}
-{% set permissions = permissions | combine({'allow': (permissions.allow + ['mcp__' ~ claude_mcp_service]) | unique | list}) %}
-{% endif %}
-{{ profile | combine({
-  'permissions': permissions,
-  'enabledMcpjsonServers': (approved + [claude_mcp_service]) | unique | list
 }) | to_nice_json }}

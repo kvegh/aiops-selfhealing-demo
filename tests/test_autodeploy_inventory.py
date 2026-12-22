@@ -27,7 +27,6 @@ SHARED = {
     "host_web_edge_https_port": 443, "host_ssh_internal_port": 2222,
     "host_automation_user": "demo-agent",
     "host_authorized_keys": {"demo-agent": ["fixture-public-key"]},
-    "autodeploy_ca_cert": "fixture-public-certificate",
     # Other stages use expressions unavailable to this consumer.
     "unrelated_job_value": "{{ absent_in_this_consumer }}",
 }
@@ -76,7 +75,6 @@ class InfrastructureInputTests(unittest.TestCase):
             "aiops_dns_zone == 'example.invalid'", "aiops_https_port | int == 443",
             "aiops_ssh_port | int == 2222", "aiops_user == 'demo-agent'",
             "aiops_user_keys == ['fixture-public-key']",
-            "aiops_ca_cert == 'fixture-public-certificate'",
         ])
         self.assertEqual(code, 0, output)
 

@@ -91,8 +91,6 @@ class SharedVmJobTests(unittest.TestCase):
         (collection / 'plugins/lookup/controller_api.py').write_text(LOOKUP)
         self.log = self.work / 'events.json'
         self.guests = [
-            dict(name='fixture-tra-v91', inventory_alias='tra', mac='52:54:00:00:00:11',
-                 ip='192.0.2.61', vcpus=4, memory_mib=8192, disk_size='40G'),
             dict(name='fixture-test-v91', mac='52:54:00:00:00:12',
                  ip='192.0.2.62', vcpus=2, memory_mib=4096, disk_size='20G'),
         ]
@@ -112,7 +110,7 @@ class SharedVmJobTests(unittest.TestCase):
                 question['choices'] = 'base - 192.0.2.10-192.0.2.19\naiops - 192.0.2.60-192.0.2.69'
         self.values = dict(
             fixture_log=str(self.log), fixture_templates=templates, fixture_surveys=surveys,
-            aiops_infra_rhel_vms=self.guests, aiops_tra_vm_name=self.guests[0]['name'],
+            aiops_infra_rhel_vms=self.guests,
             aiops_owner_name='fixture-owner', aiops_infra_network='internal', aiops_infra_vm_dir='/opt/vms',
             cac_repository='example/base-private', cac_repository_ref='main',
             aiops_user='fixture-user', aiops_net={'domain': 'fixture.internal'},
@@ -126,7 +124,7 @@ class SharedVmJobTests(unittest.TestCase):
         self.log.unlink(missing_ok=True)
         inventory = {'all': {'children': {}}}
         if existing is not None:
-            inventory['all']['children']['rhel_vms'] = {'hosts': {self.guests[1]['name']: {
+            inventory['all']['children']['rhel_vms'] = {'hosts': {self.guests[0]['name']: {
                 'vm_hypervisor': 'fixture-owner', 'vm': existing}}}
         inventory_path = self.work / 'inventory.yml'
         inventory_path.write_text(yaml.safe_dump(inventory))
@@ -134,12 +132,6 @@ class SharedVmJobTests(unittest.TestCase):
         values_path.write_text(json.dumps({**self.values, **(extra or {})}))
         plays = yaml.safe_load((ROOT / 'playbooks/aap-infra.yml').read_text())
         play = copy.deepcopy(next(item for item in plays if item['name'] == 'Deploy the selected RHEL guests through shared Base jobs'))
-        first_play = plays[0]
-        # Execute the real alias setup before the actual shared caller: runtime
-        # connection hosts must not be mistaken for existing Git definitions.
-        names = ['Remember the saved inventory before adding connection aliases', 'Add the RHEL VMs']
-        play['pre_tasks'] = [copy.deepcopy(next(task for task in first_play['tasks'] if task.get('name') == name))
-                             for name in names]
         for task in play['tasks'][0]['block']:
             for action in ['ansible.builtin.import_tasks', 'ansible.builtin.include_tasks']:
                 if action in task:
@@ -153,28 +145,20 @@ class SharedVmJobTests(unittest.TestCase):
         events = json.loads(self.log.read_text()) if self.log.exists() else []
         return result, events
 
-    def test_full_path_preserves_fixed_guest_and_never_provisions_tra(self):
+    def test_full_path_provisions_the_saved_guest(self):
         result, events = self.run_shared()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([x['name'] for x in events], ['Define new VM', 'inventory-update', 'Deploy defined VMs', 'Configure RHEL OS'])
         define = events[0]['extra_vars']
-        self.assertEqual(define['define_vm_name'], self.guests[1]['name'])
-        self.assertEqual(define['define_vm_mac'], self.guests[1]['mac'])
-        self.assertEqual(define['define_vm_address'], self.guests[1]['ip'])
+        self.assertEqual(define['define_vm_name'], self.guests[0]['name'])
+        self.assertEqual(define['define_vm_mac'], self.guests[0]['mac'])
+        self.assertEqual(define['define_vm_address'], self.guests[0]['ip'])
         self.assertEqual(define['define_vm_range'], 'aiops - 192.0.2.60-192.0.2.69')
         self.assertEqual(define['define_vm_memory_gib'], '4')
         self.assertEqual(define['define_vm_disk_gib'], '20')
-        self.assertEqual(events[2]['extra_vars'], {'deploy_vm_name': self.guests[1]['name']})
-        self.assertEqual(events[3]['extra_vars'], {'vm_names': self.guests[1]['name']})
-        self.assertTrue(all(x['wait'] and x['validate_certs'] for x in events))
-
-    def test_runtime_path_provisions_only_saved_tra(self):
-        result, events = self.run_shared(tags='aiops_tra_prepare')
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(events[0]['extra_vars']['define_vm_name'], self.guests[0]['name'])
-        self.assertEqual(events[0]['extra_vars']['define_vm_mac'], self.guests[0]['mac'])
         self.assertEqual(events[2]['extra_vars'], {'deploy_vm_name': self.guests[0]['name']})
         self.assertEqual(events[3]['extra_vars'], {'vm_names': self.guests[0]['name']})
+        self.assertTrue(all(x['wait'] and x['validate_certs'] for x in events))
 
     def test_frontend_tag_never_runs_shared_vm_jobs(self):
         result, events = self.run_shared(tags='aiops_frontend_auth')
@@ -182,15 +166,15 @@ class SharedVmJobTests(unittest.TestCase):
         self.assertEqual(events, [])
 
     def test_matching_existing_guest_is_reused_and_import_is_refreshed(self):
-        guest = {k:v for k,v in self.guests[1].items() if k != 'name'}
+        guest = {k:v for k,v in self.guests[0].items() if k != 'name'}
         guest['image'] = '/opt/images/rhel-9.9-x86_64-kvm.qcow2'
-        guest['fqdn'] = self.guests[1]['name'] + '.fixture.internal'
+        guest['fqdn'] = self.guests[0]['name'] + '.fixture.internal'
         result, events = self.run_shared(existing=guest)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([x['name'] for x in events], ['inventory-update', 'Deploy defined VMs', 'Configure RHEL OS'])
 
     def test_conflicting_existing_guest_stops_before_any_shared_mutation(self):
-        guest = {k:v for k,v in self.guests[1].items() if k != 'name'}
+        guest = {k:v for k,v in self.guests[0].items() if k != 'name'}
         guest.update(image='/opt/images/rhel-9.9-x86_64-kvm.qcow2', mac='52:54:00:00:00:ff')
         result, events = self.run_shared(existing=guest)
         self.assertNotEqual(result.returncode, 0)

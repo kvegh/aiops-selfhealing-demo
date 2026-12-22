@@ -55,10 +55,17 @@ not implement it or authorize a deployment, retirement or credential change.
   hypervisor connections still disable host-key checks. The planned fix is
   an SSH certificate authority, tracked in the AutoDeploy repository's
   `TODO.md`; switch AIOps to strict checks when it exists.
-- **Live verification of 2.12.0:** run the core 2.20 test suites, one full
-  use-case deployment and **AIOps - Deploy TRA** on an authorized AAP. Check
-  the Base publish jobs (first live use), the CCNG vhost handover and a repeat
-  run without changes.
+- **Live verification of 2.18.0 (modular TRA):** run the core 2.20 test
+  suites. Deploy Base, `tra`, `command_center_ng` and `aiops_selfhealing` in
+  that order on an authorized AAP, then run **AIOps - Deploy TRA** twice
+  (second run without changes) and one agent-down round.
+- **TRA interface check (open):** confirm that **Setup Claude agent** registers
+  the AAP MCP server under the name in `claude_aap_mcp_server` (private
+  inventory, `aap-mcp`), installs Podman and enables the user runtime, and does
+  not overwrite the AIOps permission profile on a later run.
+- **Remove old objects on upgraded AAPs (open):** delete *AIOps - Deploy
+  Claude and MCP*, the credential *AIOps Claude Vertex AI* and its type where
+  they exist; the CaC deployer does not delete them.
 - **Further verification:** formal after-rewrite review and a deliberate
   repeat-run/idempotency review remain separate deferred work. Source tests and
   the previously accepted demos do not complete them. The 2.6.0 TRA entrypoint

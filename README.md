@@ -14,18 +14,32 @@ Zabbix detects a problem, Event-Driven Ansible (EDA) reacts, AAP fixes it:
   no allow-list). The session is watched live in Command Center NG (CCNG)
   at `ccng-aiops.vXY.<zone>`.
 
+The TRA (the demo VM with Claude Code, Codex and CCNG) comes from the TRA use
+case; the CCNG use case installs and publishes CCNG. AIOps adds only its MCP
+servers, guardrails and permission profile (see [Deployment order](#deployment-order)).
+
 Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [design_decisions_history.md](design_decisions_history.md). Open work:
 [TODO.md](TODO.md). Earlier source review:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.17.0
+## Current state — 2.18.0
 
-Source **2.17.0** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
-and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
-inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
-stable alias, **Publish HTTPS reverse proxy**).
+Source **2.18.0** pairs with private AIOps **0.22.0**, AutoDeploy code
+**2.0.0**, the TRA use case `ai-dev-environment` **0.0.1** and CCNG **2.5.0**
+with private CCNG CaC **0.11.0**.
+
+- **Modular TRA (2.18.0, user decisions 2026-12-22):** *AIOps - Deploy TRA*
+  now launches **Deploy TRA** (`tra_flavour: aiops`, TRA use case), then
+  **Deploy and publish Command Center NG** (`tra_vm_name: tra-aiops-vXY`,
+  CCNG use case), then *AIOps - Configure Linux MCP* and *AIOps - Configure
+  Zabbix MCP*. Each MCP job registers its server for Claude and Codex. AIOps
+  no longer provisions the TRA, installs Claude or the AAP MCP server, downloads
+  Setup code or publishes the CCNG frontend. The agent account is `ccng`; its
+  Vertex AI settings come from the Base credential **AutoDeploy - Claude Vertex
+  AI** through the TRA use case. *AIOps - Deploy Claude and MCP* and the
+  credential *AIOps Claude Vertex AI* are removed. Not yet deployed or tested live.
 
 - **Live status (2026-12-21 22:23 CET):** not yet deployed successfully through **Deploy
   defined UseCases to AAP**. On aap27-v56 the rerun (2.14.3) created testserver1 and
@@ -64,16 +78,15 @@ stable alias, **Publish HTTPS reverse proxy**).
   wrapper (`deploy-infrastructure.yml`, nested `ansible-playbook`, CMDB lookup)
   and the receipt/lifecycle reversal code are removed (user decision
   2026-12-21; use-case removal is not a current goal).
-- DNS records and the CCNG reverse proxy use the Base publish jobs. The
-  website and the Zabbix appliance frontend stay in AIOps (see
-  [Infrastructure](#infrastructure)).
+- DNS records use the Base publish job. The website and the Zabbix appliance
+  frontend stay in AIOps (see [Infrastructure](#infrastructure)).
 - Every job playbook uses the `autodeploy_no_log` switch (default `false`).
   Set it to `true` before production and rotate credentials used while it was off.
 
-**Verified:** syntax checks and local unit tests on ansible-core 2.14 (see
-[Tests](#tests)). **Not verified:** the core 2.20 test run, any live
-deployment of 2.12.0, the Base publish jobs on a live AAP, browser sign-in
-and formal acceptance.
+**Verified (2.18.0):** local unit tests on ansible-core 2.14 with a local
+import shim (see [Tests](#tests)). **Not verified:** the core 2.20 test run,
+any live deployment of 2.18.0 (TRA and CCNG use cases on a live AAP),
+browser sign-in and formal acceptance.
 
 ## Deploy with AutoDeploy
 
@@ -86,8 +99,8 @@ Prerequisites:
   (repository `kvegh/aiops-selfhealing-demo-secrets`, project label
   `aiops_selfhealing`, its GitHub read token variable), and **Update
   Deployable AAP UseCase Catalog** has run on the AAP.
-- The CCNG use case is deployed on the same AAP (it supplies **Deploy
-  Command Center NG**).
+- The TRA and CCNG use cases are deployed on the same AAP first (see
+  [Deployment order](#deployment-order)).
 - The owner hypervisor has the AutoDeploy web edge (nginx, certbot with an
   existing account, challenge webroot) on ports 80/443.
 
@@ -97,15 +110,36 @@ Steps:
    target AAP. It applies `usecase-infra/`, starts **Deploy External
    Prerequirements: aiops_selfhealing** and waits, then applies `aap-content/`.
 2. Run **AIOps - Deploy and test** on that AAP: project/inventory sync,
-   agent, website, Zabbix, TRA (with the CCNG frontend), MCP jobs, CCNG and
+   agent, website, Zabbix, *AIOps - Deploy TRA* (TRA, CCNG, MCP jobs) and
    the functional test.
 
 After a content rerun that recreates the Event Stream (new URL), run
 *AIOps - Configure Zabbix* again.
 
-Upgrade from releases before 2.12.0: the TRA path removes the CCNG vhost
-that older AIOps releases wrote (only a file with the old AIOps header) and
-hands the name to Base. Run **AIOps - Deploy TRA** once after the upgrade.
+### Deployment order
+
+There is no dependency mechanism between use cases (user decision
+2026-12-22). Deploy them to the AAP in this order with **Deploy defined
+UseCases to AAP**:
+
+1. Base (AutoDeploy): VM, DNS and proxy jobs, the Codex login pool and
+   **AutoDeploy - Claude Vertex AI**.
+2. `tra`: **Deploy TRA**, **Setup Claude agent**, **Setup Codex agent**,
+   **Retire TRA**.
+3. `command_center_ng`: **Deploy Command Center NG** and **Deploy and
+   publish Command Center NG**.
+4. `aiops_selfhealing` (this use case).
+
+### Removal
+
+- TRA and its CCNG frontend: **Retire TRA** of the TRA use case with
+  `tra_flavour: aiops` (retires the proxy, the DNS name and the VM).
+- Other AIOps VMs: Base **Shutdown VMs** / **Retire VMs**.
+- Upgrade from 2.17.x: the CaC deployer does not delete objects that left
+  the CaC. Delete *AIOps - Deploy Claude and MCP*, the credential *AIOps
+  Claude Vertex AI* and its credential type on an AAP that has them. The old
+  `aiops` account, its files and the old `ccng-aiops` proxy on an existing
+  TRA are not migrated; deploy a new TRA instead.
 
 ## Infrastructure
 
@@ -126,24 +160,20 @@ temporary, so the downloaded files end with the job.
 
 | Tag path | Started by | Work |
 |---|---|---|
-| all | Deploy defined UseCases to AAP | Base jobs for the saved RHEL guests except TRA; Zabbix appliance; Base DNS for the website and Zabbix names; website edge, certificates and Zabbix vhost; Basic-auth files; check 200/401 |
-| `aiops_tra_prepare` | AIOps - Deploy TRA | Base jobs for TRA; CA trust and AAP name on TRA; shared Setup tasks; Basic-auth files; Base DNS and HTTPS proxy for the CCNG name; check 401 |
-| `aiops_frontend_auth` | manual launch | Basic-auth files only |
+| all | Deploy defined UseCases to AAP | Base jobs for the saved RHEL guests; Zabbix appliance; Base DNS for the website and Zabbix names; website edge, certificates and Zabbix vhost; Basic-auth file; check 200/401 |
+| `aiops_frontend_auth` | manual launch | Basic-auth file only |
 
 Other tag selections, a limit or skip tags are refused.
 
-**Base publish jobs (B).** Base **Publish DNS A record** publishes every
-name. Base **Publish HTTPS reverse proxy** publishes the CCNG frontend on
-TRA. It needs `/etc/nginx/<guest>.htpasswd` (root:nginx 0640); AIOps writes it
-from `vaulted_aiops_frontend_htpasswd`. Gaps that stay in AIOps code:
+**Base publish jobs (B).** Base **Publish DNS A record** publishes the
+website and Zabbix names. The CCNG use case publishes the CCNG frontend on
+the TRA with its own Basic-auth file. Gaps that stay in AIOps code:
 
 - **Zabbix frontend:** the vendor appliance is not a Base guest (Base proxy
   accepts only guests in the AutoDeploy inventory), so AIOps keeps its vhost
   (`templates/proxy-vhost.conf.j2`) and certificate.
 - **Website:** Base has no static-website job; AIOps keeps its vhost,
   pages, panic endpoint and certificate (`tasks/website-edge.yml`).
-- **CCNG timing:** TRA is created only by the TRA path, so its proxy is
-  published there, not in the full path.
 
 The VMs keep their saved names, MACs and addresses (AIOps range .60–.69).
 One AAP hosts AIOps at a time. Base **Shutdown VMs** / **Retire VMs** remove
@@ -167,29 +197,31 @@ verification (existing gap).
      '-- AAP VM       Event Stream -> rulebook activation -> job templates
 ```
 
-The AAP MCP server listens on port 8448 of the AAP VM only (the hypervisor
-publishes 443), with an AutoDeploy CA certificate for the AAP's public name.
-The TRA path trusts the AutoDeploy CA and resolves the AAP's public name to
-the AAP VM's internal address (`/etc/hosts`). Claude Code gets the CA
-through `NODE_EXTRA_CA_CERTS`. Claude's permissions (dontAsk, MCP allow list,
-deny list) are in the agent account's user settings, because headless runs
-never show the workspace trust dialog.
+The TRA use case owns the agent account `ccng`, the Claude CLI and its
+Vertex AI settings (`env`, `model` in the user settings), the Codex CLI
+(`CODEX_HOME` is `ccng-wd/codex`), the AutoDeploy CA trust and the AAP MCP
+server of the deploying AAP at Claude user level. AIOps expects that server
+under the name in `claude_aap_mcp_server` (private inventory). Each AIOps MCP
+job keeps the provider settings and writes only the AIOps permission profile:
+`dontAsk`, the AAP MCP allow list, approved AIOps servers and the full deny
+list (`Bash`, `Edit`, `Write`, `NotebookEdit`, `WebFetch`, `WebSearch`), because
+headless runs never show the workspace trust dialog. The jobs also need Podman
+and the user runtime (`loginctl` linger) that the TRA use case prepares.
 
 CCNG and AIOps share one account and layout: `claude_workspace_root` is the
 account's `ccng-wd`, `claude_config_dir` is `claude` beneath it. Both the MCP
 handshake and EDA-launched Claude set `CLAUDE_CONFIG_DIR` to that path. CCNG
-deployments use its `main` branch. CCNG starts each agent in its own folder
-under `projects`, so the deployment registers the three MCP servers also at
-Claude user level (every agent of the account sees them), links `CLAUDE.md`
-into `projects/` (Claude reads it from parent folders) and the workspace
-`.gitignore` excludes `.mcp.json`, which holds the AAP token.
+starts each agent in its own folder under `projects`, so each MCP job
+registers its server also at Claude user level and in the Codex
+`config.toml` (every agent of the account sees it), links `CLAUDE.md` into
+`projects/` (Claude reads it from parent folders) and the workspace
+`.gitignore` excludes `.mcp.json`.
 
 Each MCP service is checked with `claude mcp get`; a nonzero exit or a missing
 Connected status fails the job. The certified modules do not expose these
 Claude interfaces.
 
-Native commands used where no module fits: `update-ca-trust extract` (OS
-trust store), `certbot certonly --webroot` (the hypervisor's existing ACME
+Native commands used where no module fits: `certbot certonly --webroot` (the hypervisor's existing ACME
 account; no terms are accepted), `nginx -t` before each reload.
 
 Rulebook: [`extensions/eda/rulebooks/aiops.yml`](extensions/eda/rulebooks/aiops.yml).
@@ -204,14 +236,14 @@ authenticated Event Stream.
 |---|---|---|
 | `aap-infra.yml` | Deploy External Prerequirements: aiops_selfhealing | Infrastructure (see [Infrastructure](#infrastructure)) |
 | `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared account/key/sudo, root-password rotation, frontend wait |
-| `deploy-tra.yml` | AIOps - Deploy TRA | TRA path of the prerequisite, mandatory AAP MCP, selected optional MCP jobs and CCNG, in order |
+| `deploy-tra.yml` | AIOps - Deploy TRA | Deploy TRA, Deploy and publish Command Center NG, then the selected MCP jobs, in order |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
 | `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
 | `demo_website.yml` | AIOps - Enable / Disable Demo Website | Button page or placeholder, button webhook target, arming |
 | `inject_website_fault.yml` | AIOps - Simulate Website Outage | Button target: disarm, move the content aside |
 | `restore_website_content.yml` | AIOps - Restore Website Content | EDA remediation (no AI) |
 | `arm_demo_button.yml` | AIOps - Arm Demo Button | EDA action on the recovery: fresh nonce |
-| `claude-mcp.yml` | AIOps - Deploy Claude and MCP / Configure Linux MCP / Configure Zabbix MCP | Provider, permissions and one MCP connection per job |
+| `claude-mcp.yml` | AIOps - Configure Linux MCP / Configure Zabbix MCP | Guardrails, permission profile and one MCP server per job, for Claude and Codex |
 | `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
 | `functional-test.yml` | AIOps - Functional Test | Website scenario end to end |
 
@@ -221,20 +253,15 @@ through the target AAP's hub). containers.podman comes from Galaxy.
 
 ## Deploy only the TRA
 
-Run **AIOps - Deploy TRA** on the configured AAP. It checks the prerequisite's
-fixed target and launch form, then launches it with `tags: aiops_tra_prepare`
-and the matching `deployment_version`:
+Run **AIOps - Deploy TRA** on the configured AAP. It checks that the saved
+TRA name `tra-aiops-vXY` matches the target AAP and the Gateway, then runs:
 
-1. Base jobs reconcile only the saved TRA. The job downloads
-   `playbooks/tasks/tra-common.yml` from the pinned private Setup commit and
-   checks its SHA-256. On the RHEL 9 guest it checks hostname and account,
-   applies CA trust and the AAP name, then prepares Git, Podman, the user
-   runtime and the pinned Claude CLI. Base publishes the CCNG name and proxy.
-2. **AIOps - Deploy Claude and MCP** sets up the provider, permissions and the
-   deploying AAP's MCP endpoint.
+1. **Deploy TRA** (TRA use case) with `tra_flavour: aiops`: VM, OS, Codex
+   login, Claude and Codex agents.
+2. **Deploy and publish Command Center NG** (CCNG use case) with
+   `tra_vm_name: tra-aiops-vXY`: CCNG, its Basic-auth file, DNS name and proxy.
 3. **AIOps - Configure Linux MCP** (`tra_linux_mcp`) and **AIOps - Configure
-   Zabbix MCP** (`tra_zabbix_mcp`) run in sequence when their booleans are true.
-4. **Deploy Command Center NG** runs once after all selected checks succeed.
+   Zabbix MCP** (`tra_zabbix_mcp`) in sequence when their booleans are true.
 
 Each child ID and template name is reported. A child failure stops the
 sequence; nothing is retried automatically, and a wait timeout does not cancel
@@ -243,8 +270,9 @@ the external job.
 ## Frontend authentication updates
 
 Launch the prerequisite with job tag `aiops_frontend_auth` and the matching
-`deployment_version` to rewrite only the Basic-auth files (Zabbix file and
-per-guest Base files). nginx reads them per request; no reload is needed.
+`deployment_version` to rewrite only the shared Basic-auth file of the Zabbix
+frontend. nginx reads it per request; no reload is needed. The CCNG use case
+owns the CCNG login list.
 
 ## Zabbix appliance administration
 
@@ -359,29 +387,28 @@ node tests/browser_polling.test.js
   inventory; refusal of unknown owners, wrong versions and missing values.
 - `test_shared_vm_jobs.py`: Base VM job forms, saved identities, reuse, drift
   and failure stops.
-- `test_tra_deployment.py` (TRA control source tests): child order, waits,
-  failure handling, MCP selections, single CCNG run, pinned Setup download.
+- `test_tra_deployment.py` (TRA control source tests): child order and
+  inputs, waits, failure handling, MCP selections, no TRA preparation left in
+  the infrastructure playbook.
 - `test_claude_layout.py`, `test_zabbix_appliance_bootstrap.py`,
   `test_website_disable_cleanup.py`, `browser_polling.test.js`: Claude layout and
   result check, appliance bootstrap, Disable cleanup, website page script.
 
-2.12.0 evidence (ansible-core 2.14.18 on the development host, collections
-replaced by stubs for syntax checks): all playbooks pass `--syntax-check`;
-`test_autodeploy_inventory`, `test_shared_vm_jobs`, `test_website_disable_cleanup`
-and the browser test pass. Three modules need core 2.20 (`trust_as_template`);
-with a local import shim their results are unchanged from 2.11.0. The core 2.20
-run is still required.
+2.18.0 evidence (ansible-core 2.14.18 on the development host): with a local,
+uncommitted shim (no `trust_as_template`, job IDs compared as text) 42 of 43
+Python tests and the browser test pass. The failing case
+(`test_zabbix_appliance_bootstrap`, `bootstrap=False`) fails the same way on
+2.17.0 under core 2.14. The core 2.20 run is still required.
 
 ## Credentials
 
 | Credential | Type | Used by |
 |---|---|---|
 | AIOps Hypervisor SSH | Machine (AutoDeploy key) | website |
-| AIOps Guest SSH | Machine (same key) | agent, Claude, CCNG node |
-| AIOps AAP API | Red Hat Ansible Automation Platform (deployer token) | Zabbix (Event Stream lookup), website (public name, webhook key), Claude (job list, AAP MCP), test |
+| AIOps Guest SSH | Machine (same key) | agent, MCP jobs, Claude analyse |
+| AIOps AAP API | Red Hat Ansible Automation Platform (deployer token) | Zabbix (Event Stream lookup), website (public name, webhook key), TRA control job (child launches), Claude analyse (job list), test |
 | AIOps Zabbix API | custom: Admin + read-only MCP passwords | Zabbix, Zabbix MCP, test |
 | AIOps Event Stream login | custom: Basic-auth login | Zabbix webhook |
-| AIOps Claude Vertex AI | custom: project, region, ADC JSON | Claude |
 | AIOps CaC GitHub | Source Control | project of the inventory source |
 | EDA: Decision Environment Registry, Event Stream Authentication, Controller Access | native EDA types | activation |
 | AutoDeploy - CaC repository / CaC Vault / AAP API / Hypervisor SSH (Base) | Base credentials | infrastructure prerequisite |
@@ -396,8 +423,9 @@ recovery baseline; Beads is only the live tracker.
 **Related owners:** [AutoDeploy](https://github.com/kvegh/aap-autodeploy-configascode)
 provides Base (VM jobs, publish jobs, use-case deployer, catalog);
 [CCNG](https://github.com/kvegh/command-center-ng) installs on an existing
-guest; the private `Setup-Agentic-Dev-Environment` supplies
-`playbooks/tasks/tra-common.yml`.
+guest and publishes it (**Deploy and publish Command Center NG**); the TRA use
+case [`ai-dev-environment`](https://github.com/kvegh/ai-dev-environment)
+creates and prepares the TRA (**Deploy TRA**, **Retire TRA**).
 
 Retire CloudCLI from AIOps only after a clean CCNG deployment on the new demo
 VM and a successful AIOps demo test with it.

@@ -1,5 +1,52 @@
 # Design decisions history
 
+## Modular TRA use case — 2026-12-22 CET
+
+Release 2.18.0 (private AIOps 0.22.0). User decisions 2026-12-22 (exact times
+unavailable); they supersede the open points of "Consolidate the TRA
+deployment in AutoDeploy Base" below: the TRA is its own use case
+(`ai-dev-environment`), not a Base job. Implementation commit: recorded in a
+follow-up entry.
+
+- What changed: *AIOps - Deploy TRA* (name kept) now launches **Deploy TRA**
+  with `tra_flavour: aiops`, then **Deploy and publish Command Center NG** with
+  `tra_vm_name: tra-aiops-vXY`, then *AIOps - Configure Linux MCP* and *AIOps -
+  Configure Zabbix MCP* (existing booleans). Each MCP job registers its server
+  for Claude and for Codex (`CODEX_HOME/config.toml`; the prepared Codex task
+  is now committed).
+- Removed from AIOps: TRA provisioning (`aiops_tra_prepare` plays of
+  `aap-infra.yml`), the pinned `tra-common.yml` download, CA trust and
+  `/etc/hosts` for the AAP MCP, the Claude provider and AAP MCP setup
+  (*AIOps - Deploy Claude and MCP*), the credential *AIOps Claude Vertex AI*
+  and its type, and the AIOps publication of `ccng-aiops`. The website and
+  Zabbix frontends and their Basic-auth file stay.
+- Agent account: `ccng` (was `aiops`). Vertex AI settings come from the Base
+  credential **AutoDeploy - Claude Vertex AI** through the TRA use case.
+  analyse-fix and EDA keep working with that account; they need no Vertex
+  credential of their own.
+- The full user-level Claude deny list (`Bash`, `Edit`, `Write`, `NotebookEdit`,
+  `WebFetch`, `WebSearch`) and `dontAsk` stay unchanged. The MCP jobs now write
+  only this permission profile and keep the provider settings of the TRA use
+  case.
+- Required deployment order without a dependency mechanism: Base -> `tra` ->
+  `command_center_ng` -> `aiops_selfhealing`.
+- Delete *AIOps - Deploy Claude and MCP* and *AIOps Claude Vertex AI* only if
+  nothing else uses them: checked; no job template, workflow, EDA object or
+  other repository object uses them (one CCNG CaC comment mentions the job).
+- Agent choice: the AAP MCP server name is a private inventory variable
+  `claude_aap_mcp_server` (value `aap-mcp`) because the TRA use case was written
+  in parallel; its actual server name is not yet verified.
+- Agent choice: one small task file `tasks/tra-child-job.yml` (launch, report,
+  wait) replaces four copies of the same three tasks.
+- Agent choice: the guest-frontend code paths of `aap-infra.yml` (Base proxy
+  for RHEL guests, old vhost handover) are removed, because no AIOps frontend
+  targets a RHEL guest any more. The `ccng-aiops` record name stays the same;
+  the CCNG use case publishes it.
+- Agent choice: the MCP jobs no longer check the AAP MCP server or the Vertex
+  settings before they run (the TRA use case owns and checks them).
+- Not done: live deployment and the core 2.20 test run; migration of an
+  existing TRA with the old `aiops` account (deploy a new TRA instead).
+
 ## Consolidate the TRA deployment in AutoDeploy Base — 2026-12-22 CET
 
 Approved design (user decisions 2026-12-22, exact times unavailable). Not
