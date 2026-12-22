@@ -5,8 +5,8 @@
 Release 2.18.0 (private AIOps 0.22.0). User decisions 2026-12-22 (exact times
 unavailable); they supersede the open points of "Consolidate the TRA
 deployment in AutoDeploy Base" below: the TRA is its own use case
-(`ai-dev-environment`), not a Base job. Implementation commit: recorded in a
-follow-up entry.
+(`ai-dev-environment`), not a Base job. Implementation commit: `0117547`
+(private AIOps `d1c0871`).
 
 - What changed: *AIOps - Deploy TRA* (name kept) now launches **Deploy TRA**
   with `tra_flavour: aiops`, then **Deploy and publish Command Center NG** with
