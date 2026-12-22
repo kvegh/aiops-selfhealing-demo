@@ -20,9 +20,9 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.14.4
+## Current state — 2.15.0
 
-Source **2.14.4** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
+Source **2.15.0** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
 and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
 inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
 stable alias, **Publish HTTPS reverse proxy**).
@@ -33,6 +33,8 @@ stable alias, **Publish HTTPS reverse proxy**).
   **Publish DNS A record** for the `redhat.<zone>` alias: the legacy A record at that
   name still exists (removal approved 2026-12-20, not implemented). The AAP content
   stage has not run. Next steps: private repository README, "Live state and next steps".
+- **CCNG sessions see the MCP servers (2.15.0):** the deployment links `.mcp.json`
+  and `CLAUDE.md` into the CCNG session start folder `projects/`.
 - **Slow Zabbix repository (2.14.4):** *AIOps - Deploy Zabbix Agent* downloads
   the Zabbix signing key and repository package with `get_url` (60 s timeout,
   3 retries). repo.zabbix.com needed 15–30 s for the TLS handshake on
@@ -169,7 +171,10 @@ never show the workspace trust dialog.
 CCNG and AIOps share one account and layout: `claude_workspace_root` is the
 account's `ccng-wd`, `claude_config_dir` is `claude` beneath it. Both the MCP
 handshake and EDA-launched Claude set `CLAUDE_CONFIG_DIR` to that path. CCNG
-deployments use its `main` branch.
+deployments use its `main` branch. CCNG starts its sessions in the
+`projects` folder, so the deployment links `.mcp.json` and `CLAUDE.md` there
+from the AIOps project folder, and the workspace `.gitignore` excludes
+`.mcp.json`, which holds the AAP token.
 
 Each MCP service is checked with `claude mcp get`; a nonzero exit or a missing
 Connected status fails the job. The certified modules do not expose these

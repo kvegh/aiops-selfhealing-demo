@@ -22,6 +22,15 @@
   become: true
   become_user: "{{ claude_agent_user }}"
 
+# CCNG sessions start in the projects folder; Claude reads CLAUDE.md there.
+- name: Make the guardrails visible to CCNG sessions
+  ansible.builtin.file:
+    src: "{{ claude_workspace | basename }}/CLAUDE.md"
+    dest: "{{ claude_workspace | dirname }}/CLAUDE.md"
+    state: link
+  become: true
+  become_user: "{{ claude_agent_user }}"
+
 - name: Install the Google credentials for Vertex AI
   ansible.builtin.copy:
     content: "{{ claude_vertex_adc }}"

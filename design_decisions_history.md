@@ -1,5 +1,24 @@
 # Design decisions history
 
+## Make the MCP servers and guardrails visible to CCNG sessions — 2026-12-22 CET
+
+- **Finding (confirmed on tra-aiops-v56, 2026-12-22):** CCNG runs with
+  `WorkingDirectory=<workspace>/projects`, so its Claude sessions start there.
+  The deployment wrote `.mcp.json` and `CLAUDE.md` only to
+  `projects/aiops-selfhealing/`; Claude reads both only from the session's start
+  folder, so CCNG sessions had no MCP servers and no AIOps guardrails. The
+  user settings already approve the three servers by name.
+- **User request (2026-12-22):** fix the deployment for future deployments
+  (explicitly approved).
+- **Change (2.15.0):** `claude-mcp.yml` links `projects/.mcp.json` to the
+  project's file and adds a managed block to the workspace `.gitignore` that
+  excludes `.mcp.json` (it holds the AAP token in plaintext);
+  `tasks/claude-provider.yml` links `projects/CLAUDE.md`. Links keep one copy of
+  each file; EDA-launched Claude still runs in the project folder.
+- **Validation:** YAML parse and `--syntax-check` of `claude-mcp.yml` passed;
+  a layout test was added. The test module needs ansible-core 2.20 and did not
+  run on the review host. No live run.
+
 ## Download Zabbix agent sources with a longer timeout — 2026-12-22 CET
 
 - **Finding (confirmed):** Workflow jobs 87 and 96 — AIOps - Deploy and test on

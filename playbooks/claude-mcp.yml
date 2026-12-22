@@ -137,6 +137,30 @@
       become_user: "{{ claude_agent_user }}"
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
+    # CCNG starts its sessions in the workspace's projects folder, and Claude
+    # reads .mcp.json only from a session's start folder.
+    - name: Make the MCP definitions visible to CCNG sessions
+      ansible.builtin.file:
+        src: "{{ claude_workspace | basename }}/.mcp.json"
+        dest: "{{ claude_workspace | dirname }}/.mcp.json"
+        state: link
+      become: true
+      become_user: "{{ claude_agent_user }}"
+
+    # The definitions hold the AAP token in plaintext inside the workspace
+    # Git tree; keep them out of any commit.
+    - name: Keep the MCP definitions out of the workspace Git tree
+      ansible.builtin.blockinfile:
+        path: "{{ claude_workspace_root }}/.gitignore"
+        create: true
+        mode: '0600'
+        marker: "# {mark} AIOps MCP definitions (AAP token)"
+        block: |
+          projects/.mcp.json
+          projects/*/.mcp.json
+      become: true
+      become_user: "{{ claude_agent_user }}"
+
     - name: Install the user settings (provider, model, permissions)
       ansible.builtin.template:
         src: templates/claude-user-settings.json.j2
