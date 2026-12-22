@@ -1,5 +1,21 @@
 # Design decisions history
 
+## Register the MCP servers at Claude user level — 2026-12-22 CET
+
+- **Finding:** CCNG starts each agent in its own folder under `projects/` (for
+  example `projects/mcptest2`). The 2.15.0 link `projects/.mcp.json` therefore
+  had no effect; the `projects/CLAUDE.md` link does work, because Claude reads
+  `CLAUDE.md` from parent folders.
+- **User decision (2026-12-22):** "For now we go with user level. The
+  credentials review and rotation is on the todo anyway." Accepted: every
+  Claude agent of the account can use the AAP MCP server with its admin token.
+- **Change (2.17.0):** `claude-mcp.yml` keeps the project `.mcp.json` as the
+  managed source and registers the selected server also at user level with
+  `claude mcp add-json --scope user` (native CLI; no module exists), only when
+  the user-level definition differs. The `.mcp.json` link is removed; the
+  `CLAUDE.md` link and the `.gitignore` entry stay.
+- **Validation:** YAML parse and `--syntax-check`; live run on aap27-v56 follows.
+
 ## Install the Zabbix agent from a mirror — 2026-12-22 CET
 
 - **Finding (confirmed):** from testserver1, repo.zabbix.com took 15.6 s for the

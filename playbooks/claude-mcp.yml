@@ -137,15 +137,40 @@
       become_user: "{{ claude_agent_user }}"
       no_log: "{{ autodeploy_no_log | default(false) }}"
 
-    # CCNG starts its sessions in the workspace's projects folder, and Claude
-    # reads .mcp.json only from a session's start folder.
-    - name: Make the MCP definitions visible to CCNG sessions
-      ansible.builtin.file:
-        src: "{{ claude_workspace | basename }}/.mcp.json"
-        dest: "{{ claude_workspace | dirname }}/.mcp.json"
-        state: link
+    # CCNG starts each agent in its own project folder, and Claude reads a
+    # project's .mcp.json only from that folder. Register the same server at
+    # Claude user level, so every agent of the account sees it in any folder
+    # (user decision 2026-12-22). The project file stays the managed source.
+    - name: Read the written MCP definitions and the user-level Claude state
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - "{{ claude_workspace }}/.mcp.json"
+        - "{{ claude_config_dir }}/.claude.json"
       become: true
       become_user: "{{ claude_agent_user }}"
+      register: claude_scopes
+      failed_when: false
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    # No module manages Claude's user-level MCP list; the native CLI does.
+    # It runs only when the user-level definition differs from the project's.
+    - name: Register the selected MCP server at Claude user level
+      ansible.builtin.shell:
+        cmd: >-
+          /usr/local/bin/claude mcp remove --scope user {{ claude_mcp_service | quote }} >/dev/null 2>&1;
+          /usr/local/bin/claude mcp add-json --scope user {{ claude_mcp_service | quote }} {{ claude_user_server | to_json | quote }}
+      become: true
+      become_user: "{{ claude_agent_user }}"
+      environment: "{{ claude_env }}"
+      vars:
+        claude_user_server: "{{ (claude_scopes.results[0].content | b64decode | from_json).mcpServers[claude_mcp_service] }}"
+        claude_user_state: >-
+          {{ (claude_scopes.results[1].content | b64decode | from_json)
+             if claude_scopes.results[1].content is defined else {} }}
+      when: claude_user_state.get('mcpServers', {}).get(claude_mcp_service) != claude_user_server
+      changed_when: true
+      no_log: "{{ autodeploy_no_log | default(false) }}"
 
     # The definitions hold the AAP token in plaintext inside the workspace
     # Git tree; keep them out of any commit.

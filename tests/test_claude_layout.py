@@ -106,17 +106,15 @@ class ClaudeLayoutTests(unittest.TestCase):
         self.assertEqual(self.setup_task("Write the MCP server definitions")["no_log"], NO_LOG_SWITCH)
         self.assertEqual(self.setup_task("Install the Google credentials for Vertex AI")["no_log"], NO_LOG_SWITCH)
 
-    def test_ccng_sessions_see_the_project_definitions_and_guardrails(self):
+    def test_ccng_sessions_see_the_guardrails_and_user_level_servers(self):
         projects = Path("/home/demo-agent/ccng-wd/projects")
-        for task_name, filename in (
-            ("Make the MCP definitions visible to CCNG sessions", ".mcp.json"),
-            ("Make the guardrails visible to CCNG sessions", "CLAUDE.md"),
-        ):
-            with self.subTest(task=task_name):
-                task = self.setup_task(task_name)["ansible.builtin.file"]
-                self.assertEqual(Path(self.render(task["dest"])), projects / filename)
-                self.assertEqual(self.render(task["src"]), "demo/" + filename)
-                self.assertEqual(task["state"], "link")
+        task = self.setup_task("Make the guardrails visible to CCNG sessions")["ansible.builtin.file"]
+        self.assertEqual(Path(self.render(task["dest"])), projects / "CLAUDE.md")
+        self.assertEqual(self.render(task["src"]), "demo/CLAUDE.md")
+        self.assertEqual(task["state"], "link")
+        register = self.setup_task("Register the selected MCP server at Claude user level")
+        self.assertIn("--scope user", register["ansible.builtin.shell"]["cmd"])
+        self.assertEqual(register["no_log"], NO_LOG_SWITCH)
 
     def render_service(self, name, existing, profile):
         inputs = {
