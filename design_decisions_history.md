@@ -1,5 +1,22 @@
 # Design decisions history
 
+## Download Zabbix agent sources with a longer timeout — 2026-12-22 CET
+
+- **Finding (confirmed):** Workflow jobs 87 and 96 — AIOps - Deploy and test on
+  aap27-v56 failed in Jobs 92 and 101 — AIOps - Deploy Zabbix Agent at "Trust the
+  fingerprint-pinned Zabbix signing key": TLS handshake timeout to
+  repo.zabbix.com. From both hypervisors the server needed 13–29 s for the TLS
+  handshake or timed out (09:16–09:20 CET). `rpm_key` and the `dnf` URL install
+  use a fixed 10 s fetch timeout that cannot be set.
+- **Change (2.14.4, patch, agent choice within the approved fix scope):**
+  `get_url` downloads the key and the repository package (60 s timeout, 3
+  retries); `rpm_key` and `dnf` then use the local files. Existing files are not
+  downloaded again. The external server speed cannot be fixed here.
+- **Alternative not taken:** define the repository with `yum_repository`
+  instead of the vendor release package (larger change).
+- **Verification:** syntax check; unit test results unchanged. Live: see the
+  next rerun of AIOps - Deploy and test.
+
 ## Wait for the appliance SSH service before guest setup — 2026-12-21 CET
 
 - **Finding (confirmed):** Job 6 — Deploy defined UseCases to AAP on aap27-v56

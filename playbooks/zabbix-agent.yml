@@ -13,15 +13,42 @@
     zabbix_server: "{{ hostvars['zabbix']['ansible_host'] }}"
     zabbix_el: "{{ ansible_facts['distribution_major_version'] }}"
   tasks:
+    # repo.zabbix.com can need 15-30 s for the TLS handshake (measured
+    # 2026-12-22). rpm_key and dnf fetch URLs with a fixed 10 s timeout and
+    # cannot be tuned, so get_url downloads with a longer timeout and retries.
+    # The server speed is external and cannot be fixed here. Existing files
+    # are not downloaded again, so reruns do not contact the server.
+    - name: Download the Zabbix signing key
+      ansible.builtin.get_url:
+        url: https://repo.zabbix.com/RPM-GPG-KEY-ZABBIX-B5333005
+        dest: /etc/pki/rpm-gpg/RPM-GPG-KEY-ZABBIX-B5333005
+        mode: "0644"
+        timeout: 60
+      register: zabbix_key_download
+      retries: 3
+      delay: 10
+      until: zabbix_key_download is succeeded
+
     - name: Trust the fingerprint-pinned Zabbix signing key
       ansible.builtin.rpm_key:
-        key: https://repo.zabbix.com/RPM-GPG-KEY-ZABBIX-B5333005
+        key: /etc/pki/rpm-gpg/RPM-GPG-KEY-ZABBIX-B5333005
         fingerprint: 4C3D6F2CC75F5146754FC374D913219AB5333005
 
     # Agent 2 is not in the RHEL repositories.
+    - name: Download the Zabbix 7.4 repository package
+      ansible.builtin.get_url:
+        url: "https://repo.zabbix.com/zabbix/7.4/release/rhel/{{ zabbix_el }}/noarch/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
+        dest: "/var/tmp/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
+        mode: "0644"
+        timeout: 60
+      register: zabbix_release_download
+      retries: 3
+      delay: 10
+      until: zabbix_release_download is succeeded
+
     - name: Install the Zabbix 7.4 repository
       ansible.builtin.dnf:
-        name: "https://repo.zabbix.com/zabbix/7.4/release/rhel/{{ zabbix_el }}/noarch/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
+        name: "/var/tmp/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
 
     - name: Install zabbix-agent2
       ansible.builtin.dnf:

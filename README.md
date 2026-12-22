@@ -20,9 +20,9 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.14.3
+## Current state — 2.14.4
 
-Source **2.14.3** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
+Source **2.14.4** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
 and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
 inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
 stable alias, **Publish HTTPS reverse proxy**).
@@ -33,6 +33,10 @@ stable alias, **Publish HTTPS reverse proxy**).
   **Publish DNS A record** for the `redhat.<zone>` alias: the legacy A record at that
   name still exists (removal approved 2026-12-20, not implemented). The AAP content
   stage has not run. Next steps: private repository README, "Live state and next steps".
+- **Slow Zabbix repository (2.14.4):** *AIOps - Deploy Zabbix Agent* downloads
+  the Zabbix signing key and repository package with `get_url` (60 s timeout,
+  3 retries). repo.zabbix.com needed 15–30 s for the TLS handshake on
+  2026-12-22; the fixed 10 s fetch of `rpm_key`/`dnf` failed.
 - **Define new VM form (2.14.0–2.14.2):** the expected guest record includes
   Base's `fqdn` (`<name>.<internal domain>`). AIOps sends `define_vm_memory_gib` (saved
   MiB divided by 1024, as text) and the exact range line `aiops - <start>-<end>` read from
