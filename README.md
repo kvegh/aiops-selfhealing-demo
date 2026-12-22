@@ -20,9 +20,9 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.15.0
+## Current state — 2.16.0
 
-Source **2.15.0** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
+Source **2.16.0** pairs with private AIOps **0.21.0**, private Setup **0.8.0**
 and AutoDeploy code **1.48.0** with private CaC **1.47.0** (AutoDeploy
 inventory, saved-MAC **Define new VM**, **Publish DNS A record** with its
 stable alias, **Publish HTTPS reverse proxy**).
@@ -33,6 +33,10 @@ stable alias, **Publish HTTPS reverse proxy**).
   **Publish DNS A record** for the `redhat.<zone>` alias: the legacy A record at that
   name still exists (removal approved 2026-12-20, not implemented). The AAP content
   stage has not run. Next steps: private repository README, "Live state and next steps".
+- **Zabbix mirror (2.16.0):** *AIOps - Deploy Zabbix Agent* downloads the key, the
+  repository package and the packages from `zabbix_repo_base` (default the
+  Aliyun Zabbix mirror), because repo.zabbix.com stalls in the TLS handshake
+  from the demo network. Packages stay verified against the pinned key.
 - **CCNG sessions see the MCP servers (2.15.0):** the deployment links `.mcp.json`
   and `CLAUDE.md` into the CCNG session start folder `projects/`.
 - **Slow Zabbix repository (2.14.4):** *AIOps - Deploy Zabbix Agent* downloads

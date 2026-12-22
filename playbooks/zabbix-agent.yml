@@ -12,6 +12,10 @@
   vars:
     zabbix_server: "{{ hostvars['zabbix']['ansible_host'] }}"
     zabbix_el: "{{ ansible_facts['distribution_major_version'] }}"
+    # repo.zabbix.com stalls in the TLS handshake from the demo network
+    # (15 s to timeouts, measured 2026-12-22); this mirror answers in about
+    # 1-2 s. Packages stay verified against the fingerprint-pinned key below.
+    zabbix_repo_base: https://mirrors.aliyun.com/zabbix
   tasks:
     # repo.zabbix.com can need 15-30 s for the TLS handshake (measured
     # 2026-12-22). rpm_key and dnf fetch URLs with a fixed 10 s timeout and
@@ -20,7 +24,7 @@
     # are not downloaded again, so reruns do not contact the server.
     - name: Download the Zabbix signing key
       ansible.builtin.get_url:
-        url: https://repo.zabbix.com/RPM-GPG-KEY-ZABBIX-B5333005
+        url: "{{ zabbix_repo_base }}/RPM-GPG-KEY-ZABBIX-B5333005"
         dest: /etc/pki/rpm-gpg/RPM-GPG-KEY-ZABBIX-B5333005
         mode: "0644"
         timeout: 60
@@ -37,7 +41,7 @@
     # Agent 2 is not in the RHEL repositories.
     - name: Download the Zabbix 7.4 repository package
       ansible.builtin.get_url:
-        url: "https://repo.zabbix.com/zabbix/7.4/release/rhel/{{ zabbix_el }}/noarch/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
+        url: "{{ zabbix_repo_base }}/zabbix/7.4/release/rhel/{{ zabbix_el }}/noarch/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
         dest: "/var/tmp/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
         mode: "0644"
         timeout: 60
@@ -49,6 +53,23 @@
     - name: Install the Zabbix 7.4 repository
       ansible.builtin.dnf:
         name: "/var/tmp/zabbix-release-latest.el{{ zabbix_el }}.noarch.rpm"
+
+    # The repository package writes several zabbix*.repo files that point dnf
+    # at repo.zabbix.com; point all of them at the mirror.
+    - name: Find the Zabbix repository files
+      ansible.builtin.find:
+        paths: /etc/yum.repos.d
+        patterns: zabbix*.repo
+      register: zabbix_repo_files
+
+    - name: Point the Zabbix repositories at the mirror
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        regexp: 'https://repo\.zabbix\.com'
+        replace: "{{ zabbix_repo_base }}"
+      loop: "{{ zabbix_repo_files.files }}"
+      loop_control:
+        label: "{{ item.path }}"
 
     - name: Install zabbix-agent2
       ansible.builtin.dnf:

@@ -1,5 +1,23 @@
 # Design decisions history
 
+## Install the Zabbix agent from a mirror — 2026-12-22 CET
+
+- **Finding (confirmed):** from testserver1, repo.zabbix.com took 15.6 s for the
+  TLS handshake or timed out after 60 s, while other HTTPS sites answered in
+  well under 1 s. During the agent-down demo, Claude correctly launched
+  *AIOps - Deploy Zabbix Agent* twice (Jobs 282 and 286 on aap27-v56), and both
+  failed at "Install zabbix-agent2" ("all mirrors were already tried"), so
+  Job 278 — AIOps - Run Claude analyse and fix failed.
+- **User decision (2026-12-22):** use a faster repository ("can we use a faster
+  repo?", "investigate and fix"). Measured: mirrors.aliyun.com/zabbix 1.1–1.8 s
+  for the release, stable, third-party and tools repositories and the key.
+- **Change (2.16.0):** new play variable `zabbix_repo_base` (default
+  `https://mirrors.aliyun.com/zabbix`, Agent choice of mirror) for the key and the
+  repository package; after the package is installed, every
+  `/etc/yum.repos.d/zabbix*.repo` is pointed at the mirror. gpgcheck stays on
+  with the fingerprint-pinned key, so a tampered mirror fails verification.
+- **Validation:** YAML parse and `--syntax-check`; live run follows on aap27-v56.
+
 ## Make the MCP servers and guardrails visible to CCNG sessions — 2026-12-22 CET
 
 - **Finding (confirmed on tra-aiops-v56, 2026-12-22):** CCNG runs with
