@@ -34,6 +34,8 @@ after this change (pre-existing fixture `StopIteration` in the synthetic
 for Basic auth, an older vhost is deployed; rerunning the website edge
 rewrites it.
 
+Implementation commit: `b9c2a01`.
+
 ## Modular TRA use case — 2026-12-22 CET
 
 Release 2.18.0 (private AIOps 0.22.0). User decisions 2026-12-22 (exact times
