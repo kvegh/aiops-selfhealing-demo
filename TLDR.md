@@ -1,7 +1,7 @@
 # AIOps quick overview
 
-Source **2.18.0** targets the one-AAP demo design. Pair it with private AIOps
-0.22.0, AutoDeploy Base 2.0.0, the TRA use case and the CCNG use case. See the
+Source **2.19.0** targets the one-AAP demo design. Pair it with private AIOps
+0.23.0, AutoDeploy Base 2.3.0, the TRA use case and the CCNG use case. See the
 [README](README.md) for procedures, credentials and verification limits.
 
 1. Deploy the use cases in this order: Base -> `tra` -> `command_center_ng`

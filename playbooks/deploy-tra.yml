@@ -4,6 +4,8 @@
 # Required deployment order of the use cases: Base -> tra -> command_center_ng
 # -> aiops_selfhealing (README.md#deployment-order). Each child job runs to
 # completion before the next one starts; the first failure stops the chain.
+# The last play then adds the AIOps users to the TRA's CCNG login file on
+# the hypervisor (credentials "AIOps Hypervisor SSH", "AIOps TRA extra logins").
 - name: Deploy the AIOps TRA, its CCNG and the selected MCP servers
   hosts: localhost
   connection: local
@@ -67,3 +69,34 @@
         tra_child_template: AIOps - Configure Zabbix MCP
         tra_child_timeout: 1800
       when: tra_zabbix_mcp
+
+# User decision 2026-12-22: AIOps owns the extra CCNG logins of its TRA. The
+# CCNG publication above created /etc/nginx/<TRA>.htpasswd with the AutoDeploy
+# login; this play only adds the AIOps users and keeps every other line.
+# Input: aiops_tra_extra_htpasswd (htpasswd lines) from the credential
+# "AIOps TRA extra logins"; empty until the user supplies the values.
+- name: Add the AIOps users to the CCNG login file of the TRA
+  hosts: hypervisor
+  gather_facts: false
+  become: true
+  vars:
+    tra_extra_logins: "{{ (aiops_tra_extra_htpasswd | default('')).splitlines() | select | list }}"
+  tasks:
+    - name: Report that the extra logins are not supplied yet
+      ansible.builtin.debug:
+        msg: >-
+          Skipped: the AIOps CaC has no extra CCNG logins yet
+          (vaulted_aiops_ccng_extra_htpasswd). Add them and rerun this job.
+      when: tra_extra_logins | length == 0
+
+    # One line per user name: a changed hash replaces the line. The file must
+    # exist already (the CCNG publication creates it).
+    - name: Add each AIOps user to the TRA login file
+      ansible.builtin.lineinfile:
+        path: "/etc/nginx/{{ aiops_tra_vm_name }}.htpasswd"
+        regexp: "^{{ item.split(':')[0] | regex_escape }}:"
+        line: "{{ item }}"
+        create: false
+      loop: "{{ tra_extra_logins }}"
+      no_log: "{{ autodeploy_no_log | default(false) }}"
+      diff: false

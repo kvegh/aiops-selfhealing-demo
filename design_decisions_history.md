@@ -1,5 +1,39 @@
 # Design decisions history
 
+## Basic Auth logins of the AIOps frontends (2.19.0) — 2026-12-22 CET
+
+User decisions 2026-12-22 (coordinator relay; exact time unavailable):
+
+- AIOps adds its two extra users (names in the private CaC only) to
+  `/etc/nginx/tra-aiops-vXY.htpasswd` after the CCNG publication, in the
+  *AIOps - Deploy TRA* chain; idempotent; skip with a visible message while
+  the values are missing.
+- The Zabbix vhost keeps Basic auth with its own AIOps login file.
+- The website `redhat.vXY` has no Basic auth.
+- The CCNG publication owns no logins (CCNG 2.5.1); AutoDeploy stage 52
+  installs the hypervisor login (AutoDeploy 2.3.0).
+
+What changed: `playbooks/deploy-tra.yml` gets a last play on the hypervisor
+that adds each line of `aiops_tra_extra_htpasswd` with `lineinfile` (keyed
+by user name, `create: false`, other lines stay). The website vhost template
+already had no Basic auth in this source, so no template change was needed;
+the misleading comment in `playbooks/aap-infra.yml` now says that only the
+Zabbix frontend uses the AIOps login file. README and TLDR updated.
+
+Agent choices: the extra lines reach the job through a new credential type
+and credential **AIOps TRA extra logins** in private CaC 0.23.0 (secrets reach
+jobs only through credentials; the same pattern as the removed CCNG proxy
+logins credential); the play runs after the MCP jobs at the end of the
+playbook, not between the CCNG and MCP jobs, to keep the existing play
+unchanged; `create: false`, so a missing CCNG login file fails visibly.
+
+Validation: YAML parse; `ansible-playbook --syntax-check` with stub
+collections. `tests/test_tra_deployment.py` fails with 9 failures before and
+after this change (pre-existing fixture `StopIteration` in the synthetic
+`job_wait`); not fixed here. No live run. If a live `redhat.vXY` still asks
+for Basic auth, an older vhost is deployed; rerunning the website edge
+rewrites it.
+
 ## Modular TRA use case — 2026-12-22 CET
 
 Release 2.18.0 (private AIOps 0.22.0). User decisions 2026-12-22 (exact times

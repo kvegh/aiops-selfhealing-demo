@@ -24,11 +24,18 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.18.0
+## Current state — 2.19.0
 
-Source **2.18.0** pairs with private AIOps **0.22.0**, AutoDeploy code
-**2.0.0**, the TRA use case `ai-dev-environment` **0.0.1** and CCNG **2.5.0**
-with private CCNG CaC **0.11.0**.
+Source **2.19.0** pairs with private AIOps **0.23.0**, AutoDeploy code
+**2.3.0** (private CaC 1.63.0), the TRA use case `ai-dev-environment`
+**0.0.1** and CCNG **2.5.1** with private CCNG CaC **0.12.0**.
+
+- **Logins (2.19.0, user decisions 2026-12-22):** `redhat.vXY` has no Basic
+  auth. `zabbix.vXY` keeps Basic auth with the AIOps login file. On
+  `ccng-aiops.vXY`, AutoDeploy owns the hypervisor login (copied in by the
+  CCNG publication); AIOps owns two extra users (private CaC), which the
+  last play of *AIOps - Deploy TRA* adds. See
+  [Frontend authentication updates](#frontend-authentication-updates).
 
 - **Modular TRA (2.18.0, user decisions 2026-12-22):** *AIOps - Deploy TRA*
   now launches **Deploy TRA** (`tra_flavour: aiops`, TRA use case), then
@@ -259,9 +266,13 @@ TRA name `tra-aiops-vXY` matches the target AAP and the Gateway, then runs:
 1. **Deploy TRA** (TRA use case) with `tra_flavour: aiops`: VM, OS, Codex
    login, Claude and Codex agents.
 2. **Deploy and publish Command Center NG** (CCNG use case) with
-   `tra_vm_name: tra-aiops-vXY`: CCNG, its Basic-auth file, DNS name and proxy.
+   `tra_vm_name: tra-aiops-vXY`: CCNG, its Basic-auth file (AutoDeploy
+   hypervisor login), DNS name and proxy.
 3. **AIOps - Configure Linux MCP** (`tra_linux_mcp`) and **AIOps - Configure
    Zabbix MCP** (`tra_zabbix_mcp`) in sequence when their booleans are true.
+4. On the hypervisor: adds the AIOps users from the credential **AIOps TRA
+   extra logins** to `/etc/nginx/tra-aiops-vXY.htpasswd` (one line per user,
+   other lines stay). Without a value it skips with a visible message.
 
 Each child ID and template name is reported. A child failure stops the
 sequence; nothing is retried automatically, and a wait timeout does not cancel
@@ -271,8 +282,14 @@ the external job.
 
 Launch the prerequisite with job tag `aiops_frontend_auth` and the matching
 `deployment_version` to rewrite only the shared Basic-auth file of the Zabbix
-frontend. nginx reads it per request; no reload is needed. The CCNG use case
-owns the CCNG login list.
+frontend. nginx reads it per request; no reload is needed.
+
+Login ownership: the website `redhat.vXY` has no Basic auth. For
+`ccng-aiops.vXY`, AutoDeploy owns the hypervisor login and the CCNG
+publication copies it into the TRA login file; AIOps owns only its extra users
+(private `vaulted_aiops_ccng_extra_htpasswd`). To change them, update that
+value, apply the AIOps CaC and rerun *AIOps - Deploy TRA*. Removal: **Retire
+TRA** removes the TRA login file with the proxy.
 
 ## Zabbix appliance administration
 

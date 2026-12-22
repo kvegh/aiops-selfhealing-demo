@@ -212,8 +212,9 @@
 - name: Create the Zabbix appliance VM
   ansible.builtin.import_playbook: deploy-zabbix-appliance.yml
 
-# The website and Zabbix frontends use the same AIOps login list; the Zabbix
-# vhost reads aiops_infra_htpasswd_file. Every tag path writes it, so the
+# Only the Zabbix frontend uses this AIOps login list (the website has no
+# Basic auth; user decision 2026-12-22); its vhost reads
+# aiops_infra_htpasswd_file. Every tag path writes it, so the
 # bounded aiops_frontend_auth update needs nothing else. The CCNG use case
 # writes the Basic-auth file of the CCNG frontend.
 - name: Write the Basic-auth file of the frontends
