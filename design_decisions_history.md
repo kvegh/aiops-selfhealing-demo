@@ -27,6 +27,7 @@ also test the Claude self-healing scenario, not only the website scenario.
 
 Verification: YAML parse and `--syntax-check` pass on ansible-core 2.14.18.
 No unit test covers the functional test structure. Live run pending.
+Implementation commit `699d9586aa87cc819794b5ceb54be9c187194b12`; private CaC `bb39fc4cf02cd989ea45134f2c92b37e3437e27d`.
 
 ## Deploy TRA launched as a workflow (2.20.0) — 2026-12-23 02:50 CET
 
