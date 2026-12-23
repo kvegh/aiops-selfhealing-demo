@@ -1,0 +1,100 @@
+---
+# Claude scenario of playbooks/functional-test.yml: stop Zabbix agent 2 on
+# testserver1 (the manual demo fault), then require the EDA rule's job
+# "AIOps - Run Claude analyse and fix" to succeed, the agent to run again and
+# the Zabbix trigger to recover. Stopping the agent is the purpose, so this
+# is not idempotent; re-runs are safe because always starts the agent.
+- name: Set the Claude scenario values
+  ansible.builtin.set_fact:
+    test_claude_template: AIOps - Run Claude analyse and fix
+    # Zabbix detection ({$AGENT.TIMEOUT}) plus the Claude run (900 s cap in
+    # claude-analyse-fix.yml) and its recovery check.
+    test_claude_job_timeout: 1200
+    test_agent_trigger_get:
+      jsonrpc: "2.0"
+      method: trigger.get
+      params:
+        host: testserver1
+        search: {description: Zabbix agent is not available}
+        output: [triggerid, value, lastchange]
+      id: 1
+
+# community.zabbix has no read module for triggers.
+- name: Check that the agent trigger on testserver1 is OK
+  ansible.builtin.uri: &agent_trigger_get
+    url: "{{ zabbix_api }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ test_zabbix_login.json.result }}"
+    body_format: json
+    body: "{{ test_agent_trigger_get }}"
+  register: test_agent_trigger_before
+  failed_when: >-
+    test_agent_trigger_before.json.result | length != 1 or
+    test_agent_trigger_before.json.result[0].value != '0'
+
+# Only Claude jobs launched after this boundary belong to this test.
+- name: Read the latest job before the fault
+  ansible.controller.job_list:
+    query:
+      order_by: -id
+      page_size: 1
+  register: test_claude_jobs_before
+
+- name: Inject the fault, require the Claude repair and restore the agent
+  block:
+    - name: Stop Zabbix agent 2 on testserver1
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+        state: stopped
+      delegate_to: testserver1
+      become: true
+
+    - name: Wait until EDA launched the Claude job
+      ansible.controller.job_list:
+        query:
+          id__gt: "{{ test_claude_jobs_before.results | map(attribute='id') | max | default(0) }}"
+          name: "{{ test_claude_template }}"
+      register: test_claude_jobs
+      until: test_claude_jobs.results | length > 0
+      retries: 60
+      delay: 5
+
+    - name: Show the Claude job
+      ansible.builtin.debug:
+        msg: "Job {{ test_claude_jobs.results[0].id }} — {{ test_claude_template }}"
+
+    # job_wait fails unless the job ends successful.
+    - name: Wait for the Claude job to succeed
+      ansible.controller.job_wait:
+        job_id: "{{ test_claude_jobs.results[0].id }}"
+        timeout: "{{ test_claude_job_timeout }}"
+
+    - name: Read the agent service on testserver1
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+      delegate_to: testserver1
+      become: true
+      register: test_agent_service
+      failed_when: test_agent_service.status.ActiveState != 'active'
+
+    # The Claude job checks recovery itself; the test verifies it independently
+    # and the newer change time proves that the problem was raised and resolved.
+    - name: Wait for Zabbix to record the agent recovery
+      ansible.builtin.uri: *agent_trigger_get
+      register: test_agent_trigger_after
+      until: >-
+        test_agent_trigger_after.json.result | length == 1 and
+        test_agent_trigger_after.json.result[0].value == '0' and
+        test_agent_trigger_after.json.result[0].lastchange | int > test_agent_trigger_before.json.result[0].lastchange | int
+      retries: "{{ test_retries }}"
+      delay: "{{ test_delay }}"
+
+  always:
+    # Keeps the demo usable when Claude did not repair the agent.
+    - name: Make sure Zabbix agent 2 runs on testserver1
+      ansible.builtin.systemd_service:
+        name: zabbix-agent2
+        state: started
+      delegate_to: testserver1
+      become: true

@@ -58,7 +58,8 @@ not implement it or authorize a deployment, retirement or credential change.
 - **Live verification of 2.18.0 (modular TRA):** run the core 2.20 test
   suites. Deploy Base, `tra`, `command_center_ng` and `aiops_selfhealing` in
   that order on an authorized AAP, then run **AIOps - Deploy TRA** twice
-  (second run without changes) and one agent-down round.
+  (second run without changes) and *AIOps - Functional Test* (website and
+  agent-down rounds, 2.21.0).
 - **TRA interface check (open):** confirm that **Setup Claude agent** registers
   the AAP MCP server under the name in `claude_aap_mcp_server` (private
   inventory, `aap-mcp`), installs Podman and enables the user runtime, and does

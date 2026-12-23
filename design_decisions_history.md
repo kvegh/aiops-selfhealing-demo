@@ -1,5 +1,33 @@
 # Design decisions history
 
+## Functional test covers the Claude scenario (2.21.0) — 2026-12-23 09:41 CET
+
+User decision (2026-12-23, coordinator relay): *AIOps - Functional Test* must
+also test the Claude self-healing scenario, not only the website scenario.
+
+- New `playbooks/tasks/claude-test-round.yml`, included after the website
+  rounds: checks that the agent trigger on testserver1 is OK, stops
+  `zabbix-agent2` there (the presenter's fault), waits for the EDA-launched
+  *AIOps - Run Claude analyse and fix* job and requires `successful`
+  (`job_wait`, 1200 s), then requires the agent active and the Zabbix trigger
+  OK with a newer change time. An `always` block starts the agent again.
+- Agent choice: stop the agent directly with `ansible.builtin.systemd_service`
+  delegated to testserver1, because no fault job template exists; this
+  matches the manual demo. The alternative, a new fault job template, adds an
+  AAP object for one task.
+- Agent choice: the test checks the Zabbix recovery itself although the
+  Claude job also checks it; a test should not rely only on the self-report
+  of the system under test, and the newer change time proves the round.
+- Agent choice: the scenario is always on (no switch); the user asked for it
+  and nothing needed a skip.
+- The play no longer sets `connection: local` (the implicit localhost is
+  local), so the delegated tasks use SSH.
+- Private CaC 0.24.0: the job template gets *AIOps Guest SSH* and a 2700 s
+  timeout (was 900 s).
+
+Verification: YAML parse and `--syntax-check` pass on ansible-core 2.14.18.
+No unit test covers the functional test structure. Live run pending.
+
 ## Deploy TRA launched as a workflow (2.20.0) — 2026-12-23 02:50 CET
 
 User decision (2026-12-23, coordinator relay): the TRA use case turns

@@ -24,9 +24,9 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.20.0
+## Current state — 2.21.0
 
-Source **2.20.0** pairs with private AIOps **0.23.0**, AutoDeploy code
+Source **2.21.0** pairs with private AIOps **0.24.0**, AutoDeploy code
 **2.3.0** (private CaC 1.63.0), the TRA use case `ai-dev-environment`
 **0.3.0** (workflow Deploy TRA) and CCNG **2.5.1** with private CCNG CaC **0.12.0**.
 
@@ -37,6 +37,9 @@ Source **2.20.0** pairs with private AIOps **0.23.0**, AutoDeploy code
   last play of *AIOps - Deploy TRA* adds. See
   [Frontend authentication updates](#frontend-authentication-updates).
 
+- **Functional test covers Claude (2.21.0, user decision 2026-12-23):**
+  *AIOps - Functional Test* also stops Zabbix agent 2 on testserver1 and
+  requires the EDA-launched Claude repair. See [Functional test](#functional-test).
 - **TRA workflow (2.20.0, user decision 2026-12-23):** **Deploy TRA** is now
   a TRA workflow (VM, then Claude and Codex setup in parallel).
   *AIOps - Deploy TRA* launches it with `workflow_launch`, reports the
@@ -257,7 +260,7 @@ authenticated Event Stream.
 | `arm_demo_button.yml` | AIOps - Arm Demo Button | EDA action on the recovery: fresh nonce |
 | `claude-mcp.yml` | AIOps - Configure Linux MCP / Configure Zabbix MCP | Guardrails, permission profile and one MCP server per job, for Claude and Codex |
 | `claude-analyse-fix.yml` | AIOps - Run Claude analyse and fix | EDA-launched Claude run, report, AAP jobs, Zabbix recovery |
-| `functional-test.yml` | AIOps - Functional Test | Website scenario end to end |
+| `functional-test.yml` | AIOps - Functional Test | Website and Claude scenarios end to end |
 
 Collections: [`collections/requirements.yml`](collections/requirements.yml)
 (certified first, community where no certified module exists; resolved
@@ -361,8 +364,23 @@ runs Enable to restore the start state. Run it only on an authorized demo
 target with no audience round in progress. A failed check fails the AAP job;
 the final PASS message appears only when all checks pass.
 
-The agent-down scenario is a manual test. Browser first sign-in and CCNG
-session visibility are separate acceptance checks.
+After the website rounds it tests the Claude scenario
+(`playbooks/tasks/claude-test-round.yml`): the agent trigger on testserver1
+must be OK first. The test stops `zabbix-agent2` on testserver1 (the same
+fault a presenter makes) and then requires, within about 25 minutes:
+
+- one *AIOps - Run Claude analyse and fix* job launched by EDA after the
+  fault, ending `successful` (its own check includes the Zabbix recovery);
+- `zabbix-agent2` active on testserver1;
+- the Zabbix trigger "Zabbix agent is not available" OK again with a newer
+  change time (the problem was raised and resolved).
+
+An `always` block starts the agent again, so a failed Claude run leaves the
+demo usable. The job output names the Claude job ID; watch its session in
+CCNG. The scenario needs a deployed TRA and makes one model call. Prerequisite
+credential: *AIOps Guest SSH* on the job template (private CaC 0.24.0). Job
+template timeout: 2700 s. Browser first sign-in and CCNG session visibility
+are separate acceptance checks.
 
 The website workflow passed this deployed test on 2026-12-09 (source
 `bdb52d0`); later releases have not been retested live.
@@ -428,7 +446,7 @@ Python tests and the browser test pass. The failing case
 | Credential | Type | Used by |
 |---|---|---|
 | AIOps Hypervisor SSH | Machine (AutoDeploy key) | website |
-| AIOps Guest SSH | Machine (same key) | agent, MCP jobs, Claude analyse |
+| AIOps Guest SSH | Machine (same key) | agent, MCP jobs, Claude analyse, test (agent stop/start) |
 | AIOps AAP API | Red Hat Ansible Automation Platform (deployer token) | Zabbix (Event Stream lookup), website (public name, webhook key), TRA control job (child launches), Claude analyse (job list), test |
 | AIOps Zabbix API | custom: Admin + read-only MCP passwords | Zabbix, Zabbix MCP, test |
 | AIOps Event Stream login | custom: Basic-auth login | Zabbix webhook |

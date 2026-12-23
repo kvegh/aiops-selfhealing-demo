@@ -3,15 +3,20 @@
 # Between rounds, disable the website and launch a delayed Arm job: the
 # website must stay disabled while its monitored content remains healthy.
 # Enable runs in always so this regression restores its enabled starting state.
+# Then the Claude scenario: stop Zabbix agent 2 on testserver1 as a presenter
+# would, and require the EDA-launched Claude job, the running agent and the
+# Zabbix recovery. An always block starts the agent again.
 # These intentional state changes make the test non-idempotent but repeatable.
 #
-# Needs an enabled website and running EDA activation; inventory "AIOps
-# Inventory", credentials "AIOps AAP API" and "AIOps Zabbix API". The read-only
-# Zabbix user is enough. The separate Claude scenario remains a manual test.
+# Needs an enabled website, a deployed TRA and running EDA activation;
+# inventory "AIOps Inventory", credentials "AIOps AAP API", "AIOps Zabbix API"
+# and "AIOps Guest SSH" (agent fault and restore on testserver1). The read-only
+# Zabbix user is enough.
 
-- name: Functional test of the website scenario
+# No play-level "connection: local": the implicit localhost is local anyway,
+# and the agent tasks are delegated to testserver1 over SSH.
+- name: Functional test of the website and Claude scenarios
   hosts: localhost
-  connection: local
   gather_facts: false
   no_log: "{{ autodeploy_no_log | default(false) }}"
   vars:
@@ -48,10 +53,15 @@
       loop_control:
         loop_var: test_round_number
 
-    - name: Report the verified website behavior
+    - name: Exercise the Claude agent-down scenario
+      ansible.builtin.include_tasks: tasks/claude-test-round.yml
+
+    - name: Report the verified behavior
       ansible.builtin.debug:
         msg: >-
           PASS: two website rounds completed through nginx, Zabbix and EDA,
           with one successful fault, restore and rearm job per round;
           a delayed recovery job could not reactivate the disabled button.
+          The stopped Zabbix agent on testserver1 was repaired by the
+          EDA-launched Claude job and Zabbix recorded the recovery.
       no_log: false
