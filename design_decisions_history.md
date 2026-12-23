@@ -15,6 +15,8 @@ name, deploy steps, frontend authentication update). No code change.
 Verification: syntax check of `aap-infra.yml`; the unit tests show the
 same 9 failures and 2 errors as before this change (unrelated).
 
+Implementation commit: `0699d7c89030f7a431ce0c8e5bfc0fe28a749569`.
+
 ## Functional test covers the Claude scenario (2.21.0) — 2026-12-23 09:41 CET
 
 User decision (2026-12-23, coordinator relay): *AIOps - Functional Test* must
