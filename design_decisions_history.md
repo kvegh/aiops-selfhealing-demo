@@ -23,6 +23,7 @@ agent" run as parallel nodes after the new job "Deploy TRA VM"
 Verification: the 8 TRA deployment tests pass on ansible-core 2.14.18 with
 the known local shim (job IDs compared as text, temporary copy outside the
 repository). The core 2.20 run and a live run remain open.
+Implementation commit `98483a4f71f292c8e3538551236990e5a7c41279`; TRA runtime `0f389f12af90e03f88fec094c87fb1c495fa59f0`.
 
 ## Basic Auth logins of the AIOps frontends (2.19.0) — 2026-12-22 CET
 
