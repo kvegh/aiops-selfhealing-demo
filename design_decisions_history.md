@@ -1,5 +1,20 @@
 # Design decisions history
 
+## Infrastructure job renamed; no automatic launch (2.22.0) — 2026-12-23 CET
+
+User decision (2026-12-23, Beads ccng-wd-bzjy, AutoDeploy 2.11.0 / private
+1.77.0): deploying a use case creates AAP objects only. The infrastructure
+job of a use case is named **Deploy <catalog key> Infrastructure** and is
+created, not launched, by **Deploy defined UseCases to AAP**. So the job
+**Deploy External Prerequirements: aiops_selfhealing** is renamed to
+**Deploy aiops_selfhealing Infrastructure**. An operator or agent launches
+it explicitly before the AIOps jobs. The old job stays on existing AAPs
+until deleted by hand (the deployer does not delete objects).
+Changed: the comment of `playbooks/aap-infra.yml` and the README (job
+name, deploy steps, frontend authentication update). No code change.
+Verification: syntax check of `aap-infra.yml`; the unit tests show the
+same 9 failures and 2 errors as before this change (unrelated).
+
 ## Functional test covers the Claude scenario (2.21.0) — 2026-12-23 09:41 CET
 
 User decision (2026-12-23, coordinator relay): *AIOps - Functional Test* must

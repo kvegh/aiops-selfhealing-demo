@@ -1,9 +1,9 @@
 ---
 # Infra of the AIOps self-healing use case: everything outside AAP.
 #
-# Entry of the target-local job "Deploy External Prerequirements:
-# aiops_selfhealing" (private usecase-infra CaC). "Deploy defined UseCases to
-# AAP" starts it after importing usecase-infra. The job runs on Base's AutoDeploy
+# Entry of the target-local job "Deploy aiops_selfhealing Infrastructure"
+# (private usecase-infra CaC). "Deploy defined UseCases to AAP" creates it but
+# does not launch it; an operator or agent starts it. The job runs on Base's AutoDeploy
 # inventory, so the owner hypervisor and the shared network, DNS and account
 # settings come from that inventory. Credentials: AutoDeploy - CaC repository
 # (read token), the CaC Vault (vault ID cac), AutoDeploy - AAP API (Base job

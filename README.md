@@ -24,10 +24,10 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.21.0
+## Current state — 2.22.0
 
-Source **2.21.0** pairs with private AIOps **0.24.0**, AutoDeploy code
-**2.3.0** (private CaC 1.63.0), the TRA use case `ai-dev-environment`
+Source **2.22.0** pairs with private AIOps **0.25.0**, AutoDeploy code
+**2.11.0** (private CaC 1.77.0), the TRA use case `ai-dev-environment`
 **0.3.0** (workflow Deploy TRA) and CCNG **2.5.1** with private CCNG CaC **0.12.0**.
 
 - **Logins (2.19.0, user decisions 2026-12-22):** `redhat.vXY` has no Basic
@@ -36,6 +36,12 @@ Source **2.21.0** pairs with private AIOps **0.24.0**, AutoDeploy code
   CCNG publication); AIOps owns two extra users (private CaC), which the
   last play of *AIOps - Deploy TRA* adds. See
   [Frontend authentication updates](#frontend-authentication-updates).
+
+- **Infrastructure job renamed (2.22.0, user decision 2026-12-23):** the
+  job is **Deploy aiops_selfhealing Infrastructure** (was **Deploy External
+  Prerequirements: aiops_selfhealing**). Deploying the use case creates it
+  but no longer launches it; launch it yourself. Delete the old job on
+  existing AAPs by hand.
 
 - **Functional test covers Claude (2.21.0, user decision 2026-12-23):**
   *AIOps - Functional Test* also stops Zabbix agent 2 on testserver1 and
@@ -89,7 +95,7 @@ Source **2.21.0** pairs with private AIOps **0.24.0**, AutoDeploy code
   (it then points at a removed name); the next deployment moves it.
 
 - The infrastructure entry `playbooks/aap-infra.yml` runs directly as the
-  target-local prerequisite job on Base's **AutoDeploy** inventory. The old
+  target-local job **Deploy aiops_selfhealing Infrastructure** on Base's **AutoDeploy** inventory. The old
   wrapper (`deploy-infrastructure.yml`, nested `ansible-playbook`, CMDB lookup)
   and the receipt/lifecycle reversal code are removed (user decision
   2026-12-21; use-case removal is not a current goal).
@@ -122,9 +128,11 @@ Prerequisites:
 Steps:
 
 1. Run **Deploy defined UseCases to AAP** with `aiops_selfhealing` and the
-   target AAP. It applies `usecase-infra/`, starts **Deploy External
-   Prerequirements: aiops_selfhealing** and waits, then applies `aap-content/`.
-2. Run **AIOps - Deploy and test** on that AAP: project/inventory sync,
+   target AAP. It applies `usecase-infra/` and `aap-content/` and creates
+   **Deploy aiops_selfhealing Infrastructure**. It launches no job.
+2. Launch **Deploy aiops_selfhealing Infrastructure** on that AAP (survey
+   default: the target's `vXY`) and wait for success.
+3. Run **AIOps - Deploy and test** on that AAP: project/inventory sync,
    agent, website, Zabbix, *AIOps - Deploy TRA* (TRA, CCNG, MCP jobs) and
    the functional test.
 
@@ -158,13 +166,13 @@ UseCases to AAP**:
 
 ## Infrastructure
 
-`aap-infra.yml` is the job **Deploy External Prerequirements:
-aiops_selfhealing** (private `usecase-infra/`). Inventory **AutoDeploy**;
+`aap-infra.yml` is the job **Deploy aiops_selfhealing Infrastructure**
+(private `usecase-infra/`). Inventory **AutoDeploy**;
 credentials **AutoDeploy - CaC repository**, the CaC Vault (vault ID `cac`),
 **AutoDeploy - AAP API** and **AutoDeploy - Hypervisor SSH**. Fixed extra
 variables: `cac_repository`, `cac_repository_ref`, `aiops_cac_repository`,
 `aiops_cac_repository_ref`, `usecase_target_aap`; survey: `deployment_version`
-(must match the AAP name).
+(must match the AAP name; the deployer sets it as the default).
 
 The first play takes the owner hypervisor from the AAP record
 (`vm_hypervisor`) and the shared network, DNS and account values from that
@@ -249,7 +257,7 @@ authenticated Event Stream.
 
 | Playbook | Job template / runner | Purpose |
 |---|---|---|
-| `aap-infra.yml` | Deploy External Prerequirements: aiops_selfhealing | Infrastructure (see [Infrastructure](#infrastructure)) |
+| `aap-infra.yml` | Deploy aiops_selfhealing Infrastructure | Infrastructure (see [Infrastructure](#infrastructure)) |
 | `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared account/key/sudo, root-password rotation, frontend wait |
 | `deploy-tra.yml` | AIOps - Deploy TRA | Deploy TRA (workflow), Deploy and publish Command Center NG, then the selected MCP jobs, in order |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
@@ -289,7 +297,7 @@ the external job.
 
 ## Frontend authentication updates
 
-Launch the prerequisite with job tag `aiops_frontend_auth` and the matching
+Launch **Deploy aiops_selfhealing Infrastructure** with job tag `aiops_frontend_auth` and the matching
 `deployment_version` to rewrite only the shared Basic-auth file of the Zabbix
 frontend. nginx reads it per request; no reload is needed.
 
