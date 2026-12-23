@@ -1,5 +1,30 @@
 # Design decisions history
 
+## No guest firewall (2.23.0) — 2026-12-23 13:00 CET
+
+User decision (2026-12-23, Beads ccng-wd-q40b), verbatim: "internal networks
+and disconnected network VMs should have no firewall at all. The hypervisor
+firewall protects."
+
+Change:
+- *AIOps - Deploy Zabbix Agent* no longer opens 10050/tcp with
+  `redhat.rhel_system_roles.firewall`. That role also starts and enables
+  firewalld, so it would have turned the guest firewall back on. AutoDeploy's
+  "Configure RHEL OS" (2.13.0) stops and disables firewalld on testserver1.
+- Appliance deployment stops and disables the vendor iptables service (Zabbix
+  7.4 appliance documentation: "the appliance uses iptables with predefined
+  rules"), with a small `raw` task because the vendor Python 3.6 cannot run
+  `systemd_service`.
+- `redhat.rhel_system_roles` is removed from `collections/requirements.yml`
+  (no other use; the private CaC 0.26.0 drops it from its Hub list).
+
+Agent choice: the appliance step runs last, after the root password step, as
+the shared account with sudo.
+
+Verification: YAML parse. Not run: "Deploy aiops_selfhealing Infrastructure",
+*AIOps - Deploy Zabbix Agent*, functional test.
+Implementation commit: pending (follow-up documentation commit).
+
 ## Infrastructure job renamed; no automatic launch (2.22.0) — 2026-12-23 CET
 
 User decision (2026-12-23, Beads ccng-wd-bzjy, AutoDeploy 2.11.0 / private

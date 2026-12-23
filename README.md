@@ -24,11 +24,18 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.22.0
+## Current state — 2.23.0
 
-Source **2.22.0** pairs with private AIOps **0.25.0**, AutoDeploy code
-**2.11.0** (private CaC 1.77.0), the TRA use case `ai-dev-environment`
+Source **2.23.0** pairs with private AIOps **0.26.0**, AutoDeploy code
+**2.13.0** (private CaC 1.79.0), the TRA use case `ai-dev-environment`
 **0.3.0** (workflow Deploy TRA) and CCNG **2.5.1** with private CCNG CaC **0.12.0**.
+
+- **No guest firewall (2.23.0, user decision 2026-12-23):** *AIOps - Deploy
+  Zabbix Agent* no longer opens 10050/tcp in firewalld; AutoDeploy's
+  "Configure RHEL OS" (2.13.0) stops and disables firewalld on testserver1
+  and the TRA. Appliance deployment stops and disables the appliance's
+  iptables service. The hypervisor firewall protects the internal network.
+  `redhat.rhel_system_roles` is no longer a requirement (unused).
 
 - **Logins (2.19.0, user decisions 2026-12-22):** `redhat.vXY` has no Basic
   auth. `zabbix.vXY` keeps Basic auth with the AIOps login file. On
@@ -314,8 +321,9 @@ Appliance deployment configures the shared automation account, its public
 keys and passwordless sudo (user approval 2026-12-09), using a separate SSH
 alias so the Zabbix HTTP API host keeps its own connection. It tries the
 shared key first, bootstraps through the vendor root login when needed and
-applies the stable vaulted root-password hash last. The SSH key comes from the
-job's Machine credential. A fresh appliance answers HTTP before sshd, so the
+applies the stable vaulted root-password hash, then stops and disables the
+vendor iptables firewall (no guest firewall, user decision 2026-12-23). The
+SSH key comes from the job's Machine credential. A fresh appliance answers HTTP before sshd, so the
 job waits for the SSH banner before the first login (2.14.3).
 
 The vendor appliance has Python 3.6.8; ansible-core 2.20 needs target Python

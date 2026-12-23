@@ -89,17 +89,6 @@
         - {key: Hostname, value: "{{ inventory_hostname }}"}
       notify: Restart zabbix-agent2
 
-    # The vendor template polls the agent passively on 10050/tcp.
-    - name: Open the agent port
-      ansible.builtin.include_role:
-        name: redhat.rhel_system_roles.firewall
-      vars:
-        firewall:
-          - port: 10050/tcp
-            state: enabled
-            permanent: true
-            runtime: true
-
     - name: Enable and start zabbix-agent2
       ansible.builtin.service:
         name: zabbix-agent2

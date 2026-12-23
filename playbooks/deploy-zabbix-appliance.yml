@@ -13,8 +13,9 @@
 # VM created when it does not exist (disk <vm_dir>/<name>.qcow2), then a wait
 # for its frontend. Guest setup adds the user-approved shared AutoDeploy
 # account, keys and existing sudo privileges, then rotates the vendor root
-# password. Zabbix itself is configured through its API. DHCP, sshd,
-# firewall and appliance packages are left as shipped.
+# password and turns off the appliance firewall (iptables service; no guest
+# firewall, user decision 2026-12-23). Zabbix itself is configured through
+# its API. DHCP, sshd and appliance packages are left as shipped.
 #
 # Rerunnable: an existing VM's disk is never recreated. Shared access and the
 # stable vaulted root password hash converge on every run. Removed by
@@ -265,3 +266,18 @@
       register: zabbix_root_password_setup
       changed_when: "'AIOPS_ROOT_PASSWORD_CHANGED' in zabbix_root_password_setup.stdout"
       no_log: "{{ autodeploy_no_log | default(false) }}"
+
+    # No guest firewall: the appliance sits on the hypervisor's internal
+    # network and the hypervisor firewall protects it (user decision
+    # 2026-12-23). The vendor appliance filters with the iptables service;
+    # stopping it flushes its rules. The vendor Python cannot run
+    # systemd_service. Justification: ../README.md#zabbix-appliance-administration.
+    - name: Stop and disable the appliance firewall
+      ansible.builtin.raw: |
+        set -eu
+        if systemctl is-active --quiet iptables || systemctl is-enabled --quiet iptables; then
+          systemctl disable --now iptables
+          printf 'AIOPS_FIREWALL_CHANGED\n'
+        fi
+      register: zabbix_firewall_setup
+      changed_when: "'AIOPS_FIREWALL_CHANGED' in zabbix_firewall_setup.stdout"

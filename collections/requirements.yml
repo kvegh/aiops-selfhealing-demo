@@ -13,8 +13,6 @@ collections:
     version: 2.13.0
   - name: ansible.posix             # authorized_key (claude-mcp.yml)
     version: 2.2.2
-  - name: redhat.rhel_system_roles  # rhc, firewall
-    version: 1.120.5
   # Community: no certified content for these modules.
   # containers.podman: community/Galaxy because it is not Red Hat certified
   # (checked 2026-12-04: not in certified content, the hub sync of the
