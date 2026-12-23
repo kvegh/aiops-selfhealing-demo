@@ -33,22 +33,24 @@ from ansible.plugins.action import ActionBase
 
 class ActionModule(ActionBase):
     _VALID_ARGS = frozenset({
-        "job_template", "organization", "extra_vars", "inventory", "limit",
-        "credentials", "tags", "job_id", "timeout", "controller_host",
-        "controller_oauthtoken", "validate_certs"
+        "job_template", "workflow_template", "organization", "extra_vars",
+        "inventory", "limit", "credentials", "tags", "job_id", "job_type",
+        "timeout", "wait", "controller_host", "controller_oauthtoken",
+        "validate_certs"
     })
     def run(self, tmp=None, task_vars=None):
         result = super().run(tmp, task_vars)
         path = Path(task_vars["fixture_log"])
         events = json.loads(path.read_text()) if path.exists() else []
         args = self._task.args
-        launching = self._task.action.endswith("job_launch")
+        launching = self._task.action.endswith(("job_launch", "workflow_launch"))
         if launching:
-            name = args["job_template"]
+            name = args.get("job_template") or args["workflow_template"]
             job_id = 100 + sum(event["event"] == "launch" for event in events)
             values = {key: value for key, value in args.items()
                       if key not in {"controller_host", "controller_oauthtoken"}}
             event = {"event": "launch", "template": name, "id": job_id,
+                     "workflow": self._task.action.endswith("workflow_launch"),
                      "arguments": values}
             result.update(id=job_id, status="pending", changed=True)
         else:
@@ -56,6 +58,7 @@ class ActionModule(ActionBase):
                           if event["event"] == "launch" and event["id"] == args["job_id"])
             name = launch["template"]
             event = {"event": "wait", "template": name, "id": args["job_id"],
+                     "job_type": args.get("job_type", "jobs"),
                      "validate_certs": args["validate_certs"]}
             result.update(status="successful", changed=False)
         events.append(event)
@@ -77,7 +80,7 @@ class TraDeploymentTests(unittest.TestCase):
         collection = self.work / "collections/ansible_collections/ansible/controller"
         for folder in ("plugins/action", "plugins/modules", "meta"):
             (collection / folder).mkdir(parents=True)
-        for name in ("job_launch", "job_wait"):
+        for name in ("job_launch", "job_wait", "workflow_launch"):
             (collection / "plugins/action" / (name + ".py")).write_text(ACTION)
             (collection / "plugins/modules" / (name + ".py")).write_text(
                 "# Test-only module marker; execution uses the action substitute.\n")
@@ -122,7 +125,13 @@ class TraDeploymentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual([(event["event"], event["template"]) for event in events],
                          [(action, name) for name in JOBS for action in ("launch", "wait")])
+        # Deploy TRA is a workflow (parallel setup nodes); the others are jobs.
+        self.assertEqual([event["workflow"] for event in events if event["event"] == "launch"],
+                         [True, False, False, False])
+        self.assertEqual([event["job_type"] for event in events if event["event"] == "wait"],
+                         ["workflow_jobs", "jobs", "jobs", "jobs"])
         launches = [event["arguments"] for event in events if event["event"] == "launch"]
+        self.assertFalse(launches[0]["wait"])
         self.assertEqual(launches[0]["extra_vars"], {"tra_flavour": "aiops"})
         self.assertEqual(launches[1]["extra_vars"], {"tra_vm_name": "tra-aiops-v91"})
         for launch in launches:

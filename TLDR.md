@@ -1,6 +1,6 @@
 # AIOps quick overview
 
-Source **2.19.0** targets the one-AAP demo design. Pair it with private AIOps
+Source **2.20.0** targets the one-AAP demo design. Pair it with private AIOps
 0.23.0, AutoDeploy Base 2.3.0, the TRA use case and the CCNG use case. See the
 [README](README.md) for procedures, credentials and verification limits.
 
@@ -12,7 +12,7 @@ Source **2.19.0** targets the one-AAP demo design. Pair it with private AIOps
 3. Infrastructure runs directly on Base's AutoDeploy inventory. Base jobs
    create the saved RHEL guests and publish DNS. AIOps installs the vendor
    Zabbix appliance, the website and the Zabbix frontend.
-4. **AIOps - Deploy TRA** runs **Deploy TRA** (`tra_flavour: aiops`), then
+4. **AIOps - Deploy TRA** runs the workflow **Deploy TRA** (`tra_flavour: aiops`), then
    **Deploy and publish Command Center NG**, then the selected Linux/Zabbix
    MCP jobs. Each MCP job registers its server for Claude and Codex.
 5. Website recovery uses fixed EDA remediation. Agent-down diagnosis gives

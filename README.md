@@ -24,11 +24,11 @@ Quick overview: [TLDR.md](TLDR.md). Decisions and their reasons:
 [docs/review-evidence-2026-12-17.md](docs/review-evidence-2026-12-17.md)
 (incomplete; not a formal review report).
 
-## Current state — 2.19.0
+## Current state — 2.20.0
 
-Source **2.19.0** pairs with private AIOps **0.23.0**, AutoDeploy code
+Source **2.20.0** pairs with private AIOps **0.23.0**, AutoDeploy code
 **2.3.0** (private CaC 1.63.0), the TRA use case `ai-dev-environment`
-**0.0.1** and CCNG **2.5.1** with private CCNG CaC **0.12.0**.
+**0.3.0** (workflow Deploy TRA) and CCNG **2.5.1** with private CCNG CaC **0.12.0**.
 
 - **Logins (2.19.0, user decisions 2026-12-22):** `redhat.vXY` has no Basic
   auth. `zabbix.vXY` keeps Basic auth with the AIOps login file. On
@@ -37,6 +37,11 @@ Source **2.19.0** pairs with private AIOps **0.23.0**, AutoDeploy code
   last play of *AIOps - Deploy TRA* adds. See
   [Frontend authentication updates](#frontend-authentication-updates).
 
+- **TRA workflow (2.20.0, user decision 2026-12-23):** **Deploy TRA** is now
+  a TRA workflow (VM, then Claude and Codex setup in parallel).
+  *AIOps - Deploy TRA* launches it with `workflow_launch`, reports the
+  workflow job ID and waits for `successful` with `job_wait`
+  (`job_type: workflow_jobs`). The rest of the chain is unchanged.
 - **Modular TRA (2.18.0, user decisions 2026-12-22):** *AIOps - Deploy TRA*
   now launches **Deploy TRA** (`tra_flavour: aiops`, TRA use case), then
   **Deploy and publish Command Center NG** (`tra_vm_name: tra-aiops-vXY`,
@@ -131,8 +136,8 @@ UseCases to AAP**:
 
 1. Base (AutoDeploy): VM, DNS and proxy jobs, the Codex login pool and
    **AutoDeploy - Claude Vertex AI**.
-2. `tra`: **Deploy TRA**, **Setup Claude agent**, **Setup Codex agent**,
-   **Retire TRA**.
+2. `tra`: workflow **Deploy TRA**, jobs **Deploy TRA VM**, **Setup Claude
+   agent**, **Setup Codex agent**, **Retire TRA**.
 3. `command_center_ng`: **Deploy Command Center NG** and **Deploy and
    publish Command Center NG**.
 4. `aiops_selfhealing` (this use case).
@@ -243,7 +248,7 @@ authenticated Event Stream.
 |---|---|---|
 | `aap-infra.yml` | Deploy External Prerequirements: aiops_selfhealing | Infrastructure (see [Infrastructure](#infrastructure)) |
 | `deploy-zabbix-appliance.yml` | imported by `aap-infra.yml` | Vendor appliance VM, shared account/key/sudo, root-password rotation, frontend wait |
-| `deploy-tra.yml` | AIOps - Deploy TRA | Deploy TRA, Deploy and publish Command Center NG, then the selected MCP jobs, in order |
+| `deploy-tra.yml` | AIOps - Deploy TRA | Deploy TRA (workflow), Deploy and publish Command Center NG, then the selected MCP jobs, in order |
 | `zabbix-config.yml` | AIOps - Configure Zabbix | Zabbix CaC: Admin password, host group, hosts, website check, webhook, action, read-only MCP user |
 | `zabbix-agent.yml` | AIOps - Deploy Zabbix Agent | Agent 2 on testserver1; also the repair Claude finds |
 | `demo_website.yml` | AIOps - Enable / Disable Demo Website | Button page or placeholder, button webhook target, arming |
@@ -263,8 +268,8 @@ through the target AAP's hub). containers.podman comes from Galaxy.
 Run **AIOps - Deploy TRA** on the configured AAP. It checks that the saved
 TRA name `tra-aiops-vXY` matches the target AAP and the Gateway, then runs:
 
-1. **Deploy TRA** (TRA use case) with `tra_flavour: aiops`: VM, OS, Codex
-   login, Claude and Codex agents.
+1. **Deploy TRA** (TRA use case workflow) with `tra_flavour: aiops`: VM, OS,
+   Codex login, then the Claude and Codex agents in parallel.
 2. **Deploy and publish Command Center NG** (CCNG use case) with
    `tra_vm_name: tra-aiops-vXY`: CCNG, its Basic-auth file (AutoDeploy
    hypervisor login), DNS name and proxy.
@@ -274,7 +279,8 @@ TRA name `tra-aiops-vXY` matches the target AAP and the Gateway, then runs:
    extra logins** to `/etc/nginx/tra-aiops-vXY.htpasswd` (one line per user,
    other lines stay). Without a value it skips with a visible message.
 
-Each child ID and template name is reported. A child failure stops the
+Each child ID and template name is reported (for Deploy TRA the workflow
+job ID). A child failure stops the
 sequence; nothing is retried automatically, and a wait timeout does not cancel
 the external job.
 
@@ -404,7 +410,7 @@ node tests/browser_polling.test.js
   inventory; refusal of unknown owners, wrong versions and missing values.
 - `test_shared_vm_jobs.py`: Base VM job forms, saved identities, reuse, drift
   and failure stops.
-- `test_tra_deployment.py` (TRA control source tests): child order and
+- `test_tra_deployment.py` (TRA control source tests): child order (Deploy TRA as a workflow) and
   inputs, waits, failure handling, MCP selections, no TRA preparation left in
   the infrastructure playbook.
 - `test_claude_layout.py`, `test_zabbix_appliance_bootstrap.py`,

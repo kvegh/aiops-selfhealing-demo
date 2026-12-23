@@ -2,7 +2,8 @@
 # AIOps owns this orchestration only. The TRA use case creates and prepares
 # the VM and both agents; the CCNG use case installs and publishes CCNG.
 # Required deployment order of the use cases: Base -> tra -> command_center_ng
-# -> aiops_selfhealing (README.md#deployment-order). Each child job runs to
+# -> aiops_selfhealing (README.md#deployment-order). The first child is the
+# TRA workflow "Deploy TRA"; the others are jobs. Each child runs to
 # completion before the next one starts; the first failure stops the chain.
 # The last play then adds the AIOps users to the TRA's CCNG login file on
 # the hypervisor (credentials "AIOps Hypervisor SSH", "AIOps TRA extra logins").
@@ -23,6 +24,10 @@
       controller_host: "{{ tra_gateway }}"
       controller_oauthtoken: "{{ tra_api_token }}"
       validate_certs: true
+    ansible.controller.workflow_launch:
+      controller_host: "{{ tra_gateway }}"
+      controller_oauthtoken: "{{ tra_api_token }}"
+      validate_certs: true
   tasks:
     # The TRA use case names the VM tra-<flavour>-vXY after the Gateway that
     # runs it. Check here that this AAP and the saved AIOps binding agree.
@@ -39,13 +44,30 @@
         quiet: true
         fail_msg: Supply the exact TRA, target AAP, both MCP booleans and the AIOps AAP API credential.
 
-    - name: Create and prepare the AIOps TRA through the TRA use case
-      ansible.builtin.include_tasks: tasks/tra-child-job.yml
-      vars:
-        tra_child_template: Deploy TRA
-        tra_child_extra_vars:
+    # Workflow of the TRA use case: VM, Codex login, then Claude and Codex
+    # setup in parallel. Launching is not idempotent by purpose; the
+    # workflow is safe to run again (it reuses the VM).
+    - name: Launch the TRA workflow Deploy TRA
+      ansible.controller.workflow_launch:
+        workflow_template: Deploy TRA
+        organization: Default
+        extra_vars:
           tra_flavour: aiops
-        tra_child_timeout: 7200
+        wait: false
+      register: tra_workflow
+
+    - name: Report the TRA workflow for follow-up if execution is interrupted
+      ansible.builtin.debug:
+        msg: "Workflow job {{ tra_workflow.id }} — Deploy TRA"
+      no_log: false
+
+    - name: Require a successful TRA workflow
+      ansible.controller.job_wait:
+        job_id: "{{ tra_workflow.id }}"
+        job_type: workflow_jobs
+        timeout: 7200
+      register: tra_workflow_result
+      failed_when: tra_workflow_result is failed or tra_workflow_result.status | default('') != 'successful'
 
     - name: Install and publish CCNG on the AIOps TRA through the CCNG use case
       ansible.builtin.include_tasks: tasks/tra-child-job.yml

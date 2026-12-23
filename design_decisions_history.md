@@ -1,5 +1,29 @@
 # Design decisions history
 
+## Deploy TRA launched as a workflow (2.20.0) — 2026-12-23 02:50 CET
+
+User decision (2026-12-23, coordinator relay): the TRA use case turns
+"Deploy TRA" into an AAP workflow; "Setup Claude agent" and "Setup Codex
+agent" run as parallel nodes after the new job "Deploy TRA VM"
+(ai-dev-environment 0.3.0).
+
+- `playbooks/deploy-tra.yml` launches the workflow "Deploy TRA" with
+  `ansible.controller.workflow_launch` (`wait: false`), reports the workflow
+  job ID and waits with `ansible.controller.job_wait`
+  (`job_type: workflow_jobs`, 7200 s). It fails unless the status is
+  `successful`. The CCNG and MCP jobs are unchanged.
+- Agent choice: launch, report, then wait, as for the other child jobs, so
+  the ID is visible if the parent job stops. `workflow_launch` with
+  `wait: true` would hide the ID until the end.
+- `tests/test_tra_deployment.py`: the substitute covers `workflow_launch`; the
+  test checks that Deploy TRA is launched as a workflow and waited for as a
+  workflow job.
+- Private AIOps CaC unchanged: it only names "AIOps - Deploy TRA".
+
+Verification: the 8 TRA deployment tests pass on ansible-core 2.14.18 with
+the known local shim (job IDs compared as text, temporary copy outside the
+repository). The core 2.20 run and a live run remain open.
+
 ## Basic Auth logins of the AIOps frontends (2.19.0) — 2026-12-22 CET
 
 User decisions 2026-12-22 (coordinator relay; exact time unavailable):
