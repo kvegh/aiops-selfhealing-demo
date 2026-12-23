@@ -23,7 +23,7 @@ the shared account with sudo.
 
 Verification: YAML parse. Not run: "Deploy aiops_selfhealing Infrastructure",
 *AIOps - Deploy Zabbix Agent*, functional test.
-Implementation commit: pending (follow-up documentation commit).
+Implementation commit: `8f34d2c217589fbcbded9748127d29cc09fdcf6b`.
 
 ## Infrastructure job renamed; no automatic launch (2.22.0) — 2026-12-23 CET
 
